@@ -697,14 +697,14 @@ function dashboard({ user, sessions, plan, live }) {
 </section>`;
 }
 
-function authShell({ title, subtitle, fields, submit, footer, side }) {
+function authShell({ title, subtitle, fields, submit, footer, side, mode = 'login' }) {
   return `
 <section class="auth">
   <div class="wrap auth-grid">
     <div class="auth-card panel">
       <h1>${title}</h1>
       <p class="auth-sub">${subtitle}</p>
-      <form id="auth-form" novalidate>
+      <form id="auth-form" novalidate data-mode="${mode}">
         ${fields}
         <button class="btn btn-primary btn-block" type="submit">${submit}</button>
         <p class="form-error" id="auth-error" hidden></p>
@@ -721,6 +721,7 @@ function authShell({ title, subtitle, fields, submit, footer, side }) {
 
 function signup() {
   return authShell({
+    mode: 'signup',
     title: 'إنشاء حساب',
     subtitle: 'الخطة المجانية تشمل رقمًا واحدًا. البريد لازم يتفعّل قبل الربط.',
     fields: `
@@ -742,6 +743,7 @@ function signup() {
 
 function login({ next = '/dashboard' }) {
   return authShell({
+    mode: 'login',
     title: 'تسجيل الدخول',
     subtitle: 'ادخل ببريدك وكلمة السر اللي سجلت بيهم.',
     fields: `
