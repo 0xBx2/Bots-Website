@@ -1,0 +1,511 @@
+'use strict';
+
+const { PLANS } = require('../lib/plans');
+
+const ICONS = {
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="15" r="3.2"/><path d="M10.4 12.6L19 4M15.4 4H19v3.6"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 12.5c0 3.6-3.6 6.5-8 6.5a9.6 9.6 0 01-2.7-.4L4 20l1.3-3.2A6.3 6.3 0 014 12.5C4 8.9 7.6 6 12 6s8 2.9 8 6.5z"/></svg>',
+  server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3.5" y="4.5" width="17" height="6" rx="1.8"/><rect x="3.5" y="13.5" width="17" height="6" rx="1.8"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3.5l7 2.6v5.2c0 4.3-3 7.4-7 9.2-4-1.8-7-4.9-7-9.2V6.1l7-2.6z"/><path d="M9 12l2.2 2.2L15.4 10"/></svg>',
+  layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3.5l8 4.2-8 4.2-8-4.2 8-4.2z"/><path d="M4 12.4l8 4.2 8-4.2"/><path d="M4 16.8l8 4.2 8-4.2"/></svg>',
+};
+
+function planCard(plan, { compact = false } = {}) {
+  const isPaid = plan.id !== 'free';
+  const price = plan.price === null ? '<span class="price-soon">يُعلن قريبًا</span>' : `${plan.price}<span class="cur">${plan.currency}</span>`;
+  return `<article class="plan-card${isPaid ? ' plan-card--accent' : ''}">
+    <div class="plan-top">
+      <span class="plan-name">${plan.name}</span>
+      ${isPaid ? '<span class="tag mono">قيد التفعيل</span>' : '<span class="tag tag--live mono">متاحة الآن</span>'}
+    </div>
+    <p class="plan-tagline">${plan.tagline}</p>
+    <p class="plan-price">${price}<span class="per">/ ${isPaid ? 'شهر' : 'للأبد'}</span></p>
+    <ul class="plan-list">
+      ${plan.features.map((f) => `<li>${f}</li>`).join('')}
+    </ul>
+    ${compact
+      ? `<a class="btn ${isPaid ? 'btn-ghost' : 'btn-primary'} btn-block" href="/plans">${isPaid ? 'تفاصيل الخطة' : 'ابدأ الآن'}</a>`
+      : isPaid
+        ? `<a class="btn btn-ghost btn-block" href="/signup">سجّل اهتمامك</a>`
+        : `<a class="btn btn-primary btn-block" href="/signup">ابدأ مجانًا</a>`}
+  </article>`;
+}
+
+function home({ user }) {
+  return `
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <span class="eyebrow">منصة حَيدرة</span>
+      <h1>اربط رقمك بالبوت<br>في أقل من <span class="hl">دقيقة</span>.</h1>
+      <p class="lede">أدخل رقم واتساب، خُد كود اقتران من المتصفح، وأدخله من التطبيق. من غير QR، ومن غير برامج وسيطة، ومن غير ما تسيب جهازك شغّال.</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="${user ? '/pair' : '/signup'}">${user ? 'اربط رقمك الآن' : 'ابدأ مجانًا'}</a>
+        <a class="btn btn-ghost" href="/plans">شوف الخطط</a>
+      </div>
+      <p class="micro">الخطة المجانية تشمل رقمًا واحدًا — من غير بطاقة بنكية.</p>
+    </div>
+
+    <div class="hero-visual">
+      <div class="term">
+        <div class="term-bar">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span class="term-title mono">haydra · link</span>
+        </div>
+        <div class="term-body mono">
+          <p class="cmd"><span class="prompt">$</span> haydra link <span class="num">+20 101 234 5678</span></p>
+          <p class="ok">✓ الرقم جاهز للاقتران</p>
+          <p class="dim">← جاري طلب الكود من واتساب…</p>
+          <div class="code-block">
+            <span class="code-label">كود الاقتران</span>
+            <div class="code-cells" data-demo-code="A7K2-9QF4"></div>
+            <div class="code-foot">
+              <span>ينتهي بعد <b class="mono">01:58</b></span>
+              <span class="copy-hint">اضغط للنسخ</span>
+            </div>
+          </div>
+          <p class="dim">الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف</p>
+        </div>
+      </div>
+      <div class="hero-badge mono">HAYDRA · v1</div>
+    </div>
+  </div>
+</section>
+
+<section class="strip">
+  <div class="wrap strip-inner">
+    <span class="strip-item mono">بدون QR</span>
+    <span class="strip-item mono">بدون تطبيقات وسيطة</span>
+    <span class="strip-item mono">جلسات معزولة لكل رقم</span>
+    <span class="strip-item mono">يعمل على سيرفرك</span>
+  </div>
+</section>
+
+<section class="section" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">01 — الطريقة</span>
+      <h2>ثلاث خطوات، ورقمك شغّال.</h2>
+    </div>
+    <div class="steps">
+      <article class="step">
+        <span class="step-num mono">01</span>
+        <h3>أنشئ حسابك وفعّل بريدك</h3>
+        <p>الاسم والبريد وكلمة سر. بنبعت رابط تفعيل، ومش هتقدر تربط رقم قبل ما تفتحه.</p>
+      </article>
+      <article class="step">
+        <span class="step-num mono">02</span>
+        <h3>اطلب كود الاقتران</h3>
+        <p>من لوحة التحكم اكتب رقمك بالصيغة الدولية، والمنصة تطلب الكود وتظهره لك على الشاشة.</p>
+      </article>
+      <article class="step">
+        <span class="step-num mono">03</span>
+        <h3>أدخله من واتساب</h3>
+        <p>الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف. الكود صالح دقيقتين تقريبًا، وبعدها الجلسة تظهر متصلة.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt" id="features">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">02 — المزايا</span>
+      <h2>مبنية للاستخدام اليومي، مش للعرض.</h2>
+    </div>
+    <div class="features">
+      <article class="feature">
+        <span class="feature-icon">${ICONS.key}</span>
+        <h3>كود اقتران بدل QR</h3>
+        <p>مش محتاج شاشة تانية ولا ماسح. الكود بيظهر على شاشتك وتكتبه في واتساب.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon">${ICONS.grid}</span>
+        <h3>لوحة تحكم للجلسات</h3>
+        <p>كل رقم وحالته في مكان واحد: متصل، بانتظار الكود، أو متوقف — مع إمكانية الفصل في أي وقت.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon">${ICONS.chat}</span>
+        <h3>أوامر عربية</h3>
+        <p>البوت بيفهم أوامر مكتوبة بالعربي، وكل أمر في ملف لوحده عشان تضيف بسهولة.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon">${ICONS.server}</span>
+        <h3>تشغيل محلي بالكامل</h3>
+        <p>مفيش أي API خارجي. الحسابات في SQLite، والبريد عبر SMTP بتاعك، والجلسات على سيرفرك.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon">${ICONS.layers}</span>
+        <h3>حدود واضحة للخطة</h3>
+        <p>رقم واحد في الخطة المجانية، وأرقام غير محدودة في الخطة المدفوعة. الحدود مطبقة في السيرفر مش في الواجهة بس.</p>
+      </article>
+      <article class="feature">
+        <span class="feature-icon">${ICONS.shield}</span>
+        <h3>جلسات معزولة</h3>
+        <p>كل رقم له ملف اعتماد منفصل، ومفيش أي جلسة تقدر تقرأ بيانات جلسة تانية.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="plans-teaser">
+  <div class="wrap">
+    <div class="section-head section-head--split">
+      <div>
+        <span class="eyebrow">03 — الخطط</span>
+        <h2>تبدأ برقم واحد. تكبر لما تحتاج.</h2>
+      </div>
+      <a class="link-arrow" href="/plans">مقارنة كاملة ←</a>
+    </div>
+    <div class="plan-grid">
+      ${planCard(PLANS.free, { compact: true })}
+      ${planCard(PLANS.unlimited, { compact: true })}
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="wrap cta-inner">
+    <div>
+      <h2>رقمك على بعد خطوة.</h2>
+      <p>سجّل، فعّل بريدك، واطلب أول كود اقتران.</p>
+    </div>
+    <a class="btn btn-primary" href="${user ? '/pair' : '/signup'}">${user ? 'ربط رقم جديد' : 'إنشاء حساب مجاني'}</a>
+  </div>
+</section>`;
+}
+
+function plans({ user }) {
+  const rows = [
+    ['عدد الأرقام', 'رقم واحد', 'غير محدود'],
+    ['كود اقتران من المتصفح', 'متاح', 'متاح'],
+    ['لوحة تحكم الجلسات', 'متاح', 'متاح'],
+    ['الأوامر الأساسية', 'متاح', 'متاح'],
+    ['كل أوامر البوت', '—', 'متاح'],
+    ['جلسات متعددة في نفس الوقت', '—', 'متاح'],
+    ['أولوية في الدعم', '—', 'متاح'],
+  ];
+  return `
+<section class="page-head">
+  <div class="wrap">
+    <span class="eyebrow">الخطط</span>
+    <h1>خطط واضحة. بدون مفاجآت.</h1>
+    <p class="lede" style="max-width:56ch">تبدأ مجانًا برقم واحد، وتنتقل للخطة غير المحدودة لما تحتاج أرقامًا أكتر.</p>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="wrap plan-grid">
+    ${planCard(PLANS.free)}
+    ${planCard(PLANS.unlimited)}
+  </div>
+  <div class="wrap">
+    <p class="notice">الدفع الإلكتروني غير مفعّل بعد. تفعيل الخطة غير المحدودة يتم يدويًا من إدارة المنصة، وأي حساب جديد يبدأ على الخطة المجانية.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="eyebrow">المقارنة</span>
+      <h2>إيه اللي بتاخده في كل خطة</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="compare">
+        <thead>
+          <tr><th>الميزة</th><th>المجانية</th><th>غير المحدودة</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map(([f, a, b]) => `<tr><td>${f}</td><td class="${a === '—' ? 'muted' : ''}">${a}</td><td class="${b === '—' ? 'muted' : ''}">${b}</td></tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section section--alt">
+  <div class="wrap narrow">
+    <div class="section-head">
+      <span class="eyebrow">أسئلة متكررة</span>
+      <h2>قبل ما تبدأ</h2>
+    </div>
+    <div class="faq">
+      <details>
+        <summary>هل الربط بيوقف واتساب على تليفوني؟</summary>
+        <p>لا. الجهاز المرتبط بيشتغل جنب التطبيق الأساسي زي واتساب ويب بالظبط، وتقدر تفصله من التطبيق أو من لوحة التحكم في أي وقت.</p>
+      </details>
+      <details>
+        <summary>الكود مش بيتقبل، أعمل إيه؟</summary>
+        <p>الكود بيبقى صالح دقيقتين تقريبًا. اطلب كود جديد من صفحة الربط، وتأكد إن الرقم مكتوب بالصيغة الدولية من غير علامة + ولا مسافات.</p>
+      </details>
+      <details>
+        <summary>هل المنصة بتخزن رسائلي؟</summary>
+        <p>المنصة بتحتفظ بملفات اعتماد الجلسة على سيرفرك عشان الاتصال يفضل شغّال. مفيش أي بيانات بتتبعت لخدمة خارجية.</p>
+      </details>
+      <details>
+        <summary>إزاي أرقّي للخطة غير المحدودة؟</summary>
+        <p>الدفع الإلكتروني لسه مش مفعّل. ابعت طلب الترقية من صفحة الدعم، والتفعيل بيتم يدويًا على حسابك.</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="cta-band">
+  <div class="wrap cta-inner">
+    <div>
+      <h2>ابدأ بالمجانية.</h2>
+      <p>رقم واحد، وكل اللي تحتاجه للبداية.</p>
+    </div>
+    <a class="btn btn-primary" href="${user ? '/pair' : '/signup'}">${user ? 'اربط رقمك' : 'إنشاء حساب'}</a>
+  </div>
+</section>`;
+}
+
+function pair({ user, mock }) {
+  if (!user) {
+    return `
+<section class="page-head">
+  <div class="wrap">
+    <span class="eyebrow">ربط رقم</span>
+    <h1>سجّل دخول الأول.</h1>
+    <p class="lede">صفحة الربط مرتبطة بحسابك عشان الجلسة تتحفظ باسمك وتقدر تديرها بعدين.</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="/login?next=/pair">تسجيل الدخول</a>
+      <a class="btn btn-ghost" href="/signup">إنشاء حساب</a>
+    </div>
+  </div>
+</section>`;
+  }
+
+  return `
+<section class="page-head page-head--tight">
+  <div class="wrap">
+    <span class="eyebrow">ربط رقم</span>
+    <h1>اطلب كود الاقتران.</h1>
+    <p class="lede">اكتب رقم واتساب بالصيغة الدولية. الكود بيظهر هنا وتكتبه في تطبيق واتساب على تليفونك.</p>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="wrap pair-grid">
+    <div class="panel panel--form">
+      <form id="pair-form" novalidate>
+        <div class="field">
+          <label for="phone">رقم واتساب</label>
+          <div class="input-group" dir="ltr">
+            <span class="input-prefix mono">+</span>
+            <input id="phone" name="phone" class="input mono" inputmode="numeric" autocomplete="tel"
+                   placeholder="201012345678" value="" required>
+          </div>
+          <p class="hint">الصيغة الدولية بدون + ولا مسافات. مثال: 201012345678</p>
+        </div>
+        <div class="field">
+          <label for="label">اسم الجلسة</label>
+          <input id="label" name="label" class="input" placeholder="رقمي الأساسي" maxlength="40" value="رقمي الأساسي">
+          <p class="hint">اسم بسيط يفرّق بين أرقامك في لوحة التحكم.</p>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" id="pair-submit">اطلب الكود</button>
+        <p class="form-error" id="pair-error" hidden></p>
+      </form>
+
+      <div class="code-result" id="code-result" hidden>
+        <span class="code-label">كود الاقتران</span>
+        <p class="code-summary" id="code-summary"></p>
+        <div class="code-cells code-cells--lg" id="code-cells"></div>
+        <div class="code-foot">
+          <span>ينتهي بعد <b class="mono" id="code-timer">--:--</b></span>
+          <button class="btn-copy" type="button" id="copy-code">نسخ الكود</button>
+        </div>
+        <p class="code-status" id="code-status">افتح واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف.</p>
+        <div class="code-actions">
+          <button class="btn btn-ghost btn-sm" type="button" id="pair-again">اطلب كود جديد</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="change-number">تغيير الرقم</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel panel--side">
+      <h2 class="side-title">قبل ما تبدأ</h2>
+      <ol class="side-steps">
+        <li>افتح واتساب على التليفون اللي عليه الرقم.</li>
+        <li>الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.</li>
+        <li>اختار «ربط برقم الهاتف» واكتب الكود اللي ظهر هنا.</li>
+      </ol>
+      <div class="side-note">
+        <span class="side-note-label mono">ملاحظة</span>
+        <p>الكود صالح دقيقتين تقريبًا. لو انتهى، اطلب كود جديد من نفس الصفحة.</p>
+      </div>
+      ${mock ? '<div class="side-note side-note--warn"><span class="side-note-label mono">وضع تجريبي</span><p>مكتبة واتساب غير متصلة على هذا السيرفر، فالأكواد هنا وهمية للعرض فقط.</p></div>' : ''}
+      <a class="link-arrow" href="/dashboard">رجوع للوحة التحكم ←</a>
+    </aside>
+  </div>
+</section>`;
+}
+
+function statusLabel(status) {
+  const map = {
+    pending: ['بانتظار الكود', 'pending'],
+    linked: ['متصل', 'live'],
+    disconnected: ['متوقف', 'off'],
+    removed: ['مفصول', 'off'],
+  };
+  const [label, kind] = map[status] || ['غير معروف', 'off'];
+  return `<span class="status status--${kind}"><i></i>${label}</span>`;
+}
+
+function dashboard({ user, sessions, plan }) {
+  const limit = plan.maxNumbers === Infinity ? '∞' : String(plan.maxNumbers);
+  const used = sessions.filter((s) => s.status !== 'removed').length;
+  const canAdd = used < plan.maxNumbers;
+
+  const rows = sessions.length
+    ? sessions.map((s) => `
+        <li class="session">
+          <div class="session-main">
+            <span class="session-label">${s.label}</span>
+            <span class="session-phone mono" dir="ltr">+${s.phone}</span>
+          </div>
+          <div class="session-meta">
+            ${statusLabel(s.status)}
+            <span class="session-date mono">${new Date(s.created_at).toISOString().slice(0, 10)}</span>
+          </div>
+          <div class="session-actions">
+            ${s.status === 'pending' ? '<a class="btn btn-ghost btn-xs" href="/pair">إعادة المحاولة</a>' : ''}
+            <button class="btn btn-ghost btn-xs danger" data-remove="${s.id}">فصل</button>
+          </div>
+        </li>`).join('')
+    : `<li class="empty">
+         <p>مفيش أرقام مربوطة بعد.</p>
+         <a class="btn btn-primary btn-sm" href="/pair">اربط أول رقم</a>
+       </li>`;
+
+  return `
+<section class="page-head page-head--tight">
+  <div class="wrap dash-head">
+    <div>
+      <span class="eyebrow">لوحة التحكم</span>
+      <h1>أهلًا، ${user.name.split(' ')[0]}.</h1>
+      <p class="lede">كل أرقامك وحالتها في مكان واحد.</p>
+    </div>
+    <a class="btn btn-primary" href="/pair" ${canAdd ? '' : 'aria-disabled="true" data-limit="1"'}>+ ربط رقم</a>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label mono">الخطة</span>
+        <span class="stat-value">${plan.name}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label mono">الأرقام المستخدمة</span>
+        <span class="stat-value mono">${used} من ${limit}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label mono">متصل الآن</span>
+        <span class="stat-value mono">${sessions.filter((s) => s.status === 'linked').length}</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label mono">البريد</span>
+        <span class="stat-value">${user.verified ? 'مفعّل' : 'غير مفعّل'}</span>
+      </div>
+    </div>
+
+    <div class="panel panel--list">
+      <div class="panel-head">
+        <h2>الأرقام</h2>
+        ${canAdd ? '' : '<span class="tag mono">وصلت حد الخطة</span>'}
+      </div>
+      <ul class="sessions">
+        ${rows}
+      </ul>
+    </div>
+  </div>
+</section>`;
+}
+
+function authShell({ title, subtitle, fields, submit, footer, side }) {
+  return `
+<section class="auth">
+  <div class="wrap auth-grid">
+    <div class="auth-card panel">
+      <h1>${title}</h1>
+      <p class="auth-sub">${subtitle}</p>
+      <form id="auth-form" novalidate>
+        ${fields}
+        <button class="btn btn-primary btn-block" type="submit">${submit}</button>
+        <p class="form-error" id="auth-error" hidden></p>
+        <p class="form-ok" id="auth-ok" hidden></p>
+      </form>
+      <p class="auth-foot">${footer}</p>
+    </div>
+    <aside class="auth-side">
+      ${side}
+    </aside>
+  </div>
+</section>`;
+}
+
+function signup() {
+  return authShell({
+    title: 'إنشاء حساب',
+    subtitle: 'الخطة المجانية تشمل رقمًا واحدًا. البريد لازم يتفعّل قبل الربط.',
+    fields: `
+      <div class="field"><label for="name">الاسم</label><input id="name" name="name" class="input" autocomplete="name" required></div>
+      <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>
+      <div class="field"><label for="password">كلمة السر</label><input id="password" name="password" class="input" type="password" autocomplete="new-password" minlength="8" required>
+        <p class="hint">٨ أحرف على الأقل.</p></div>`,
+    submit: 'إنشاء الحساب',
+    footer: 'عندك حساب بالفعل؟ <a href="/login">تسجيل الدخول</a>',
+    side: `
+      <h2>إيه اللي بعد التسجيل؟</h2>
+      <ol class="side-steps">
+        <li>رابط تفعيل بيوصل بريدك.</li>
+        <li>تفعّل البريد وتدخل لوحة التحكم.</li>
+        <li>تطلب كود اقتران لأول رقم.</li>
+      </ol>`,
+  });
+}
+
+function login({ next = '/dashboard' }) {
+  return authShell({
+    title: 'تسجيل الدخول',
+    subtitle: 'ادخل ببريدك وكلمة السر اللي سجلت بيهم.',
+    fields: `
+      <input type="hidden" name="next" value="${next}">
+      <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>
+      <div class="field"><label for="password">كلمة السر</label><input id="password" name="password" class="input" type="password" autocomplete="current-password" required></div>`,
+    submit: 'دخول',
+    footer: 'مفيش حساب؟ <a href="/signup">أنشئ واحد</a>',
+    side: `
+      <h2>تذكير سريع</h2>
+      <ol class="side-steps">
+        <li>الجلسات مرتبطة بحسابك مش بالجهاز.</li>
+        <li>تقدر تفصل أي رقم من لوحة التحكم.</li>
+        <li>البريد لازم يكون مفعّل عشان تربط رقم.</li>
+      </ol>`,
+  });
+}
+
+function verify({ status, email }) {
+  const body = {
+    ok: `<h1>تم تفعيل بريدك.</h1><p class="lede">تقدر دلوقتي تربط أول رقم من لوحة التحكم.</p><div class="hero-actions"><a class="btn btn-primary" href="/pair">ربط رقم</a><a class="btn btn-ghost" href="/dashboard">لوحة التحكم</a></div>`,
+    expired: `<h1>الرابط انتهت صلاحيته.</h1><p class="lede">اطلب رابط تفعيل جديد من لوحة التحكم${email ? ' على ' + email : ''}.</p><a class="btn btn-primary" href="/dashboard">رجوع للوحة التحكم</a>`,
+    invalid: `<h1>رابط غير صالح.</h1><p class="lede">تأكد إنك فتحت الرابط كامل من الرسالة، أو اطلب رابط جديد.</p><a class="btn btn-ghost" href="/login">تسجيل الدخول</a>`,
+  }[status] || `<h1>حالة غير معروفة.</h1>`;
+
+  return `<section class="page-head"><div class="wrap">${body}</div></section>`;
+}
+
+function notFound() {
+  return `<section class="page-head"><div class="wrap">
+    <span class="eyebrow mono">404</span>
+    <h1>الصفحة مش موجودة.</h1>
+    <p class="lede">الرابط اللي فتحته غلط أو الصفحة اتشالت.</p>
+    <a class="btn btn-ghost" href="/">الرئيسية</a>
+  </div></section>`;
+}
+
+module.exports = { home, plans, pair, dashboard, signup, login, verify, notFound };

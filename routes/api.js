@@ -1,0 +1,210 @@
+'use strict';
+
+const crypto = require('crypto');
+const express = require('express');
+const db = require('../lib/db');
+const auth = require('../lib/auth');
+const plans = require('../lib/plans');
+const ratelimit = require('../lib/ratelimit');
+const mailer = require('../lib/mailer');
+const { normalizePhone, isValidPhone } = require('../lib/whatsapp');
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const VERIFY_TTL_MS = 1000 * 60 * 60 * 24; // 24 ساعة
+
+function token(bytes = 24) {
+  return crypto.randomBytes(bytes).toString('hex');
+}
+
+function fail(res, status, message, code) {
+  return res.status(status).json({ error: message, code });
+}
+
+module.exports = function apiRouter(ctx) {
+  const router = express.Router();
+  const { manager, baseUrl } = ctx;
+
+  async function sendVerification(user) {
+    const link = `${baseUrl}/verify?token=${user.verify_token}`;
+    await mailer.send({
+      to: user.email,
+      subject: 'تفعيل حسابك في حَيدرة',
+      text: `أهلًا ${user.name},\n\nفعّل بريدك من الرابط ده (صالح ٢٤ ساعة):\n${link}\n\nلو مش انت اللي سجلت، تجاهل الرسالة.`,
+      html: `<div dir="rtl" style="font-family:sans-serif;line-height:1.8">
+        <p>أهلًا ${user.name},</p>
+        <p>فعّل بريدك من الرابط ده (صالح ٢٤ ساعة):</p>
+        <p><a href="${link}">${link}</a></p>
+        <p>لو مش انت اللي سجلت، تجاهل الرسالة.</p>
+      </div>`,
+    });
+    return link;
+  }
+
+  // ---------- الحساب ----------
+
+  router.get('/me', (req, res) => {
+    if (!req.user) return res.json({ user: null });
+    res.json({ user: req.user });
+  });
+
+  router.post('/auth/signup', async (req, res) => {
+    const ip = req.ip || 'unknown';
+    const limit = ratelimit.hit(`signup:${ip}`, 8, 60 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+
+    const name = String(req.body.name || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+
+    if (name.length < 2 || name.length > 60) return fail(res, 400, 'اكتب اسم صحيح (حرفين على الأقل)');
+    if (!EMAIL_RE.test(email)) return fail(res, 400, 'البريد الإلكتروني مش صحيح');
+    if (password.length < 8) return fail(res, 400, 'كلمة السر لازم ٨ أحرف على الأقل');
+    if (db.users.byEmail(email)) return fail(res, 409, 'البريد ده مسجل بالفعل — جرّب تسجيل الدخول');
+
+    const passwordHash = await auth.hashPassword(password);
+    const verifyToken = token();
+    const user = db.users.create({
+      name,
+      email,
+      passwordHash,
+      verifyToken,
+      verifyExpires: Date.now() + VERIFY_TTL_MS,
+    });
+
+    const link = await sendVerification(user);
+    db.audit.add({ userId: user.id, action: 'signup', ip });
+
+    res.status(201).json({
+      message: 'تم إنشاء الحساب — بعتنا رابط تفعيل على بريدك.',
+      devLink: process.env.NODE_ENV === 'production' ? undefined : link,
+    });
+  });
+
+  router.post('/auth/login', async (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+    const ip = req.ip || 'unknown';
+    const limit = ratelimit.hit(`login:${ip}`, 15, 10 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+
+    const row = db.users.byEmail(email);
+    if (!row) return fail(res, 401, 'البريد أو كلمة السر غلط');
+
+    const ok = await auth.verifyPassword(password, row.password_hash);
+    if (!ok) {
+      db.audit.add({ userId: row.id, action: 'login_failed', ip });
+      return fail(res, 401, 'البريد أو كلمة السر غلط');
+    }
+
+    auth.setSessionCookie(res, row);
+    db.audit.add({ userId: row.id, action: 'login', ip });
+    const next = typeof req.body.next === 'string' && req.body.next.startsWith('/') ? req.body.next : '/dashboard';
+    res.json({ ok: true, redirect: next, user: auth.publicUser(row) });
+  });
+
+  router.post('/auth/logout', (req, res) => {
+    auth.clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  router.post('/auth/resend', auth.requireAuth, async (req, res) => {
+    const row = db.users.byId(req.user.id);
+    if (!row) return fail(res, 401, 'لازم تسجل دخول');
+    if (row.email_verified) return res.json({ ok: true, message: 'بريدك مفعّل بالفعل' });
+
+    const limit = ratelimit.hit(`resend:${row.id}`, 4, 30 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+
+    const verifyToken = token();
+    db.users.setVerifyToken(row.id, verifyToken, Date.now() + VERIFY_TTL_MS);
+    const link = await sendVerification(db.users.byId(row.id));
+    res.json({
+      ok: true,
+      message: 'بعتنا رابط تفعيل جديد.',
+      devLink: process.env.NODE_ENV === 'production' ? undefined : link,
+    });
+  });
+
+  // ---------- الخطط ----------
+
+  router.get('/plans', (req, res) => {
+    res.json({ plans: plans.PLANS });
+  });
+
+  // ---------- الجلسات ----------
+
+  router.post('/sessions/pair', auth.requireAuth, async (req, res) => {
+    const user = req.user;
+    if (!user.verified) return fail(res, 403, 'فعّل بريدك الأول قبل ما تربط رقم', 'unverified');
+
+    const limit = ratelimit.hit(`pair:${user.id}`, 6, 10 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `طلبات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+
+    const phone = normalizePhone(req.body.phone);
+    if (!isValidPhone(phone)) {
+      return fail(res, 400, 'رقم غير صالح — اكتبه بالصيغة الدولية بدون + ولا مسافات (مثال: 201012345678)');
+    }
+
+    const plan = plans.planFor(user);
+    const used = db.sessions.countActive(user.id);
+    if (used >= plan.maxNumbers) {
+      return fail(
+        res,
+        403,
+        plan.maxNumbers === 1
+          ? 'الخطة المجانية بتسمح برقم واحد. افصل الرقم الحالي أو رقّي للخطة غير المحدودة.'
+          : 'وصلت لحد الأرقام في خطتك.',
+        'plan_limit'
+      );
+    }
+
+    const label = String(req.body.label || 'رقم واتساب').trim().slice(0, 40) || 'رقم واتساب';
+    const id = 's_' + crypto.randomBytes(8).toString('hex');
+    const session = db.sessions.create({ id, userId: user.id, label, phone });
+
+    try {
+      const result = await manager.requestPairing({ session, phone });
+      db.sessions.setCode(id, result.code, result.expiresAt);
+      db.audit.add({ userId: user.id, action: 'pair_request', meta: phone, ip: req.ip });
+      res.status(201).json({
+        id,
+        code: result.code,
+        expiresAt: result.expiresAt,
+        mock: !!result.mock,
+        label,
+        phone,
+      });
+    } catch (err) {
+      db.sessions.setStatus(id, 'disconnected', err.message);
+      db.audit.add({ userId: user.id, action: 'pair_failed', meta: err.message, ip: req.ip });
+      return fail(res, 502, 'تعذّر طلب كود الاقتران: ' + err.message, 'whatsapp');
+    }
+  });
+
+  router.get('/sessions/:id', auth.requireAuth, (req, res) => {
+    const session = db.sessions.byId(req.params.id);
+    if (!session || session.user_id !== req.user.id) return fail(res, 404, 'الجلسة مش موجودة');
+    res.json({
+      id: session.id,
+      label: session.label,
+      phone: session.phone,
+      status: session.status,
+      code: session.pairing_code,
+      expiresAt: session.code_expires,
+      error: session.last_error,
+    });
+  });
+
+  router.delete('/sessions/:id', auth.requireAuth, async (req, res) => {
+    const session = db.sessions.byId(req.params.id);
+    if (!session || session.user_id !== req.user.id) return fail(res, 404, 'الجلسة مش موجودة');
+
+    await manager.stop(session.id);
+    manager.removeFiles(session.id);
+    db.sessions.remove(session.id);
+    db.audit.add({ userId: req.user.id, action: 'session_remove', meta: session.id, ip: req.ip });
+    res.json({ ok: true });
+  });
+
+  return router;
+};
