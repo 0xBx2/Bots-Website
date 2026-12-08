@@ -58,7 +58,9 @@ async function main() {
     printQRInTerminal: false,
     markOnlineOnConnect: false,
     syncFullHistory: false,
-    browser: ['Haydra', 'Chrome', '1.0.0'],
+    // واتساب بيرفض اسم نظام تشغيل مش معروف وقت الاقتران (bad-request)،
+    // فبنستخدم نظام حقيقي زي اللي الموقع بيستخدمه
+    browser: ['Ubuntu', 'Chrome', '22.04.4'],
   });
 
   sock.ev.on('creds.update', saveCreds);

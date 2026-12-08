@@ -141,7 +141,8 @@ async function start() {
       const sock = makeWASocket({
         auth: state,
         printQRInTerminal: false,
-        browser: ['Haydra', 'Chrome', '1.0.0'],
+        // واتساب بيرفض اسم نظام تشغيل مش معروف وقت الاقتران — خليها حقيقية
+        browser: ['Ubuntu', 'Chrome', '22.04.4'],
       });
 
       entry.sock = sock;

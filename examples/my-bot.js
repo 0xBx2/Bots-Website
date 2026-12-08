@@ -35,7 +35,7 @@ async function main() {
 
   for (const session of sessions) {
     const { state, saveCreds } = await useMultiFileAuthState(sessionDir(session.id));
-    const sock = makeWASocket({ auth: state, printQRInTerminal: false, browser: ['Haydra', 'Chrome', '1.0.0'] });
+    const sock = makeWASocket({ auth: state, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '22.04.4'] });
 
     sock.ev.on('creds.update', saveCreds);
 
