@@ -21,7 +21,7 @@ module.exports = function pagesRouter(ctx) {
         active,
         body,
         user: res.locals.user,
-        mock: ctx.isMock(),
+        mock: ctx.mockReason(),
         scripts,
       })
     );
@@ -52,7 +52,7 @@ module.exports = function pagesRouter(ctx) {
       active: 'dashboard',
       body: pages.pair({
         user: res.locals.user,
-        mock: ctx.isMock(),
+        mock: ctx.mockReason(),
         usage: res.locals.user
           ? {
               used: sessions.countActive(res.locals.user.id),
@@ -83,7 +83,7 @@ module.exports = function pagesRouter(ctx) {
           active: '',
           body: pages.notFound(),
           user: res.locals.user,
-          mock: ctx.isMock(),
+          mock: ctx.mockReason(),
         })
       );
       return;
@@ -164,7 +164,7 @@ module.exports = function pagesRouter(ctx) {
 
   router.use((req, res) => {
     res.status(404).type('html').send(
-      layout({ title: 'الصفحة مش موجودة — حَيدرة', active: '', body: pages.notFound(), user: res.locals.user, mock: ctx.isMock() })
+      layout({ title: 'الصفحة مش موجودة — حَيدرة', active: '', body: pages.notFound(), user: res.locals.user, mock: ctx.mockReason() })
     );
   });
 

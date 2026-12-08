@@ -1850,6 +1850,11 @@ html.js [data-reveal].is-in {
   padding: 3px 9px;
 }
 
+.cmd-add {
+  margin-top: 20px;
+  border-color: rgba(47, 107, 255, 0.18);
+}
+
 .cmd-add h2 { font-size: 16px; margin: 0 0 8px; }
 .cmd-add p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.8; }
 .cmd-add .code-block { margin: 0; font-size: 12px; }

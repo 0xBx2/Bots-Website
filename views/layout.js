@@ -99,7 +99,13 @@ function footer() {
 /**
  * قالب الصفحة الموحّد.
  */
-function layout({ title, description = 'منصة حَيدرة — كود اقتران لرقم واتساب من المتصفح.', active = '', body, user = null, mock = false, scripts = [] }) {
+function layout({ title, description = 'منصة حَيدرة — كود اقتران لرقم واتساب من المتصفح.', active = '', body, user = null, mock = null, scripts = [] }) {
+  // mock: null = وضع حقيقي، 'env' = WHATSAPP_MOCK=1، 'lib' = المكتبة مش متاحة
+  const mockStrip = mock === 'env'
+    ? 'وضع تجريبي مفعّل (WHATSAPP_MOCK=1) — أكواد الاقتران وهمية ومش هتوصل بواتساب'
+    : mock === 'lib'
+      ? 'مكتبة واتساب مش متاحة على السيرفر — أكواد الاقتران وهمية لحد ما تتظبط'
+      : '';
   const tags = ['/js/motion.js', '/js/app.js', ...scripts]
     .map((src) => `<script type="module" src="${src}"></script>`)
     .join('\n');
@@ -107,7 +113,7 @@ function layout({ title, description = 'منصة حَيدرة — كود اقت�
 <body data-page="${active}">
 <div class="bg-grid" aria-hidden="true"></div>
 ${header({ active, user })}
-${mock ? '<div class="mock-strip mono">وضع تجريبي — أكواد الاقتران وهمية لأن مكتبة واتساب غير متصلة على هذا السيرفر</div>' : ''}
+${mockStrip ? `<div class="mock-strip mono">${mockStrip}</div>` : ''}
 <main class="site-main">
 ${body}
 </main>

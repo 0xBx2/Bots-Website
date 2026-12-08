@@ -68,7 +68,7 @@ if (String(process.env.DEMO_LOGIN || '') === '1' && process.env.NODE_ENV !== 'pr
   });
 }
 
-const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock };
+const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock, mockReason: () => manager.mockReason };
 
 app.use('/api', apiRouter(ctx));
 app.use('/', pagesRouter(ctx));
@@ -81,12 +81,21 @@ app.use((err, req, res, next) => {
   res.status(500).type('text').send('خطأ في السيرفر');
 });
 
-app.listen(PORT, () => {
-  console.log('\n  HAYDRA  ·  منصة حَيدرة');
-  console.log(`  http://localhost:${PORT}`);
-  console.log(`  وضع واتساب: ${manager.mock ? 'تجريبي (بدون اتصال)' : 'حقيقي عبر haydraxbaileys'}`);
-  if (!process.env.SMTP_HOST) console.log('  البريد: غير مضبوط — روابط التفعيل هتتطبع في التيرمنال');
-  console.log('');
+// نحمّل مكتبة واتساب قبل ما نفتح البورت، عشان سطر الوضع في اللوج
+// وشريط "وضع تجريبي" يعكسوا الحقيقة من أول لحظة (بس من غير ما نعلّق السيرفر).
+Promise.race([manager.load().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 1500))]).then(() => {
+  app.listen(PORT, () => {
+    const mode = manager.mockReason === 'env'
+      ? 'تجريبي (WHATSAPP_MOCK=1)'
+      : manager.mockReason === 'lib'
+        ? 'تجريبي — مكتبة haydraxbaileys مش متاحة'
+        : 'حقيقي عبر haydraxbaileys';
+    console.log('\n  HAYDRA  ·  منصة حَيدرة');
+    console.log(`  http://localhost:${PORT}`);
+    console.log(`  وضع واتساب: ${mode}`);
+    if (!process.env.SMTP_HOST) console.log('  البريد: غير مضبوط — روابط التفعيل هتتطبع في التيرمنال');
+    console.log('');
+  });
 });
 
 module.exports = app;

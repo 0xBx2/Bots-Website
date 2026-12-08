@@ -537,22 +537,6 @@ function commandsPage({ groups, prefix }) {
 
     ${cards}
 
-    <div class="panel cmd-add" data-reveal>
-      <h2>إزاي تضيف أمر جديد</h2>
-      <p>حط ملف في <span class="mono">bot/commands</span> فيه الاسم والوصف والدالة، والبوت وصفحة الأوامر هيشوفوه في أول تشغيل من غير أي تعديل تاني.</p>
-      <pre class="code-block" dir="ltr"><code>module.exports = {
-  name: 'hello',
-  aliases: ['هاي'],
-  category: 'أساسي',
-  description: 'بيرد بتحية',
-  detail: 'شرح أطول بيظهر في صفحة الأوامر',
-  usage: '.hello',
-  examples: ['.hello'],
-  async run({ reply }) {
-    reply('أهلًا 👋');
-  },
-};</code></pre>
-    </div>
   </div>
 </section>`;
 }
@@ -619,6 +603,23 @@ function adminPage({ me, users, counts }) {
         </table>
       </div>
       <p class="admin-note">تفعيل الخطة بيفتح له أرقام غير محدودة على طول، والفصل بيرجّعه للمجانية برقم واحد. كل تغيير بيتسجل في <span class="mono">audit_log</span>.</p>
+    </div>
+
+    <div class="panel cmd-add" data-reveal>
+      <h2>إزاي تضيف أمر جديد للبوت</h2>
+      <p>حط ملف في <span class="mono">bot/commands</span> فيه الاسم والوصف والدالة، والبوت وصفحة الأوامر هيشوفوه في أول تشغيل من غير أي تعديل تاني. الصفحة دي للمالك بس، فمش بتظهر للزوار.</p>
+      <pre class="code-block" dir="ltr"><code>module.exports = {
+  name: 'hello',
+  aliases: ['هاي'],
+  category: 'أساسي',
+  description: 'بيرد بتحية',
+  detail: 'شرح أطول بيظهر في صفحة الأوامر',
+  usage: '.hello',
+  examples: ['.hello'],
+  async run({ reply }) {
+    reply('أهلًا 👋');
+  },
+};</code></pre>
     </div>
   </div>
 </section>`;
