@@ -85,6 +85,23 @@ async function start() {
   const makeWASocket = baileys.default || baileys.makeWASocket;
   const { useMultiFileAuthState } = baileys;
 
+  if (typeof makeWASocket !== 'function' || typeof useMultiFileAuthState !== 'function') {
+    console.error('  haydraxbaileys مش مصدّرة makeWASocket/useMultiFileAuthState — الإصدار غلط');
+    process.exit(1);
+  }
+
+  /** خطة صاحب الرقم — الأوامر المدفوعة بتتحكم بيها. */
+  function planOf(sessionId) {
+    try {
+      const row = getDb()
+        .prepare('SELECT u.plan AS plan FROM wa_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?')
+        .get(sessionId);
+      return (row && row.plan) || 'free';
+    } catch {
+      return 'free';
+    }
+  }
+
   // sessionId -> { sock, state: 'connecting' | 'connected', phone }
   const active = new Map();
   // sessionId -> { timer, attempt }  إعادة محاولة مجدولة
@@ -117,6 +134,7 @@ async function start() {
 
     const entry = { sock: null, state: 'connecting', phone: session.phone };
     active.set(session.id, entry);
+    const ownerPlan = planOf(session.id);
 
     try {
       const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -143,6 +161,11 @@ async function start() {
               : null;
           // 401 = الجهاز اتفصل من الموبايل: إعادة المحاولة مش هتنجح
           const loggedOut = code === 401;
+          // لو فيه سوكيت أحدث لنفس الجلسة، الإغلاق ده قديم ومينفعش يمسح الجديد
+          if (active.get(session.id) !== entry) {
+            console.log(`  (اتجاهل إغلاق قديم لـ ${session.label})`);
+            return;
+          }
           entry.state = 'disconnected';
           active.delete(session.id);
           console.log(`  × ${session.label} انقطع${loggedOut ? ' (الجهاز اتفصل من الموبايل)' : ''}`);
@@ -171,6 +194,10 @@ async function start() {
           if (!command) continue;
 
           const jid = msg.key && msg.key.remoteJid;
+          if (command.plan === 'unlimited' && ownerPlan !== 'unlimited') {
+            sock.sendMessage(jid, { text: 'الأمر ده في الخطة غير المحدودة — رقّي حسابك من الموقع الأول.' }, { quoted: msg }).catch(() => {});
+            continue;
+          }
           // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
           // بدل ما يبقى unhandled rejection يوقّع العملية
           const reply = (body) => {

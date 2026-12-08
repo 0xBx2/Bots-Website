@@ -750,7 +750,7 @@ function login({ next = '/dashboard' }) {
     title: 'تسجيل الدخول',
     subtitle: 'ادخل ببريدك وكلمة السر اللي سجلت بيهم.',
     fields: `
-      <input type="hidden" name="next" value="${next}">
+      <input type="hidden" name="next" value="${esc(next)}">
       <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>
       <div class="field"><label for="password">كلمة السر</label><input id="password" name="password" class="input" type="password" autocomplete="current-password" required></div>`,
     submit: 'دخول',

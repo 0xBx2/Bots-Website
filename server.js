@@ -75,7 +75,7 @@ app.use('/', pagesRouter(ctx));
 
 app.use((err, req, res, next) => {
   console.error('[error]', err);
-  if (req.path.startsWith('/api/')) {
+  if (req.originalUrl.startsWith('/api/')) {
     return res.status(500).json({ error: 'خطأ في السيرفر' });
   }
   res.status(500).type('text').send('خطأ في السيرفر');

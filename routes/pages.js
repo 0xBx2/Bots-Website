@@ -5,6 +5,7 @@ const { layout } = require('../views/layout');
 const pages = require('../views/pages');
 const { planFor } = require('../lib/plans');
 const { sessions, users } = require('../lib/db');
+const { safeNext } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
 const commandsMeta = require('../lib/commands-meta');
 
@@ -131,7 +132,7 @@ module.exports = function pagesRouter(ctx) {
   });
 
   router.get('/login', (req, res) => {
-    const next = typeof req.query.next === 'string' && req.query.next.startsWith('/') ? req.query.next : '/dashboard';
+    const next = safeNext(req.query.next);
     render(res, {
       title: 'تسجيل الدخول — حَيدرة',
       description: 'ادخل على حسابك في منصة حَيدرة.',

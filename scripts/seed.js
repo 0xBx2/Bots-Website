@@ -12,6 +12,12 @@ const { initDb, users, sessions } = require('../lib/db');
 const { hashPassword } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
 
+// ممنوع في الإنتاج: بيعمل حساب عرض بكلمة سر معروفة وأدمن
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
+  console.error('مرفوض: scripts/seed.js بيعمل حساب عرض بكلمة سر معروفة — متشغّلوش في الإنتاج.');
+  process.exit(1);
+}
+
 (async () => {
   initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
 

@@ -21,6 +21,13 @@ function fail(res, status, message, code) {
   return res.status(status).json({ error: message, code });
 }
 
+/** تهريب HTML لأي قيمة داخلة من المستخدم. */
+function escHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
 /**
  * أصل الموقع لروابط البريد: BASE_URL لو مضبوط على دومين حقيقي،
  * وإلا بنبنيه من الطلب نفسه (ورا nginx مع trust proxy ده بيطلع https الصحيح).
@@ -35,6 +42,21 @@ function originFor(req) {
 
 module.exports = function apiRouter(ctx) {
   const router = express.Router();
+
+  // Express 4 مبيمسكش رفض الـ async: من غيره أي throw جوه معالج async بيبقى
+  // unhandled rejection ويوقف العملية. بنلف كل المعالجات هنا مرة واحدة.
+  for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+    const original = router[method].bind(router);
+    router[method] = (routePath, ...handlers) =>
+      original(
+        routePath,
+        ...handlers.map((fn) =>
+          typeof fn === 'function'
+            ? (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next)
+            : fn
+        )
+      );
+  }
   const { manager, baseUrl } = ctx;
 
   async function sendVerification(user, req) {
@@ -44,7 +66,7 @@ module.exports = function apiRouter(ctx) {
       subject: 'تفعيل حسابك في حَيدرة',
       text: `أهلًا ${user.name},\n\nفعّل بريدك من الرابط ده (صالح ٢٤ ساعة):\n${link}\n\nلو مش انت اللي سجلت، تجاهل الرسالة.`,
       html: `<div dir="rtl" style="font-family:sans-serif;line-height:1.8">
-        <p>أهلًا ${user.name},</p>
+        <p>أهلًا ${escHtml(user.name)},</p>
         <p>فعّل بريدك من الرابط ده (صالح ٢٤ ساعة):</p>
         <p><a href="${link}">${link}</a></p>
         <p>لو مش انت اللي سجلت، تجاهل الرسالة.</p>
@@ -97,7 +119,19 @@ module.exports = function apiRouter(ctx) {
       verifyExpires: Date.now() + VERIFY_TTL_MS,
     });
 
-    const link = await sendVerification(user, req);
+    let link;
+    try {
+      link = await sendVerification(user, req);
+    } catch (err) {
+      // الحساب اتعمل خلاص: منسيبوش من غير رسالة واضحة ولا نوقّع العملية
+      db.audit.add({ userId: user.id, action: 'verify_mail_failed', meta: err.message, ip });
+      return fail(
+        res,
+        502,
+        'اتعمل الحساب بس مش قادرين نبعت رابط التفعيل دلوقتي — سجّل دخول واضغط إعادة إرسال الرابط',
+        'mail'
+      );
+    }
     db.audit.add({ userId: user.id, action: 'signup', ip });
 
     res.status(201).json({
@@ -124,7 +158,7 @@ module.exports = function apiRouter(ctx) {
 
     auth.setSessionCookie(res, row);
     db.audit.add({ userId: row.id, action: 'login', ip });
-    const next = typeof req.body.next === 'string' && req.body.next.startsWith('/') ? req.body.next : '/dashboard';
+    const next = auth.safeNext(req.body.next);
     res.json({ ok: true, redirect: next, user: auth.publicUser(row) });
   });
 
@@ -174,7 +208,7 @@ module.exports = function apiRouter(ctx) {
     const already = db.sessions
       .listForUser(user.id)
       .find((row) => row.phone === phone && row.status !== 'removed');
-    if (already) {
+    if (already && already.status !== 'pending') {
       return fail(
         res,
         409,
@@ -182,10 +216,25 @@ module.exports = function apiRouter(ctx) {
         'duplicate'
       );
     }
+    if (already) {
+      // كود قديم لسه معلّق لنفس الرقم: نقفل اتصاله ونشيله عشان «كود جديد» يشتغل
+      await manager.stop(already.id);
+      manager.removeFiles(already.id);
+      db.sessions.remove(already.id);
+    }
 
     const plan = plans.planFor(user);
-    const used = db.sessions.countActive(user.id);
-    if (used >= plan.maxNumbers) {
+    const label = String(req.body.label || 'رقم واتساب').trim().slice(0, 40) || 'رقم واتساب';
+    const id = 's_' + crypto.randomBytes(8).toString('hex');
+    // الفحص والإنشاء في معاملة واحدة: طلبين في نفس اللحظة ما يعدّوش حد الخطة
+    const session = db.sessions.createWithinLimit({
+      id,
+      userId: user.id,
+      label,
+      phone,
+      max: plan.maxNumbers,
+    });
+    if (!session) {
       return fail(
         res,
         403,
@@ -195,10 +244,6 @@ module.exports = function apiRouter(ctx) {
         'plan_limit'
       );
     }
-
-    const label = String(req.body.label || 'رقم واتساب').trim().slice(0, 40) || 'رقم واتساب';
-    const id = 's_' + crypto.randomBytes(8).toString('hex');
-    const session = db.sessions.create({ id, userId: user.id, label, phone });
 
     try {
       const result = await manager.requestPairing({ session, phone });

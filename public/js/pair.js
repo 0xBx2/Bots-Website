@@ -1,5 +1,11 @@
 import { api, renderCode, formatTime, toast } from './api.js';
 
+// اسم الجلسة جاي من المستخدم — بنهرّبه قبل أي innerHTML
+const esc = (value) =>
+  String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+
 const form = document.getElementById('pair-form');
 
 if (form) {
@@ -88,7 +94,7 @@ if (form) {
     doneStep.hidden = false;
     const text = document.getElementById('done-text');
     if (text) {
-      text.innerHTML = `الجلسة <b>${session.label}</b> على الرقم <span dir="ltr" class="mono">+${session.phone}</span> متصلة دلوقتي.`;
+      text.innerHTML = `الجلسة <b>${esc(session.label)}</b> على الرقم <span dir="ltr" class="mono">+${esc(session.phone)}</span> متصلة دلوقتي.`;
     }
   }
 
@@ -134,7 +140,7 @@ if (form) {
       codeStep.hidden = false;
       setStep(2);
       if (waitEl) waitEl.hidden = false;
-      summary.innerHTML = `الجلسة: ${res.label} — <span dir="ltr" class="mono">+${res.phone}</span>`;
+      summary.innerHTML = `الجلسة: ${esc(res.label)} — <span dir="ltr" class="mono">+${esc(res.phone)}</span>`;
       statusEl.classList.remove('is-expired');
       statusEl.textContent = 'افتح واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف.';
       startCountdown(res.expiresAt, 2 * 60 * 1000);
