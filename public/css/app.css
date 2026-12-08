@@ -1396,16 +1396,23 @@ p { margin: 0; }
    حركة الصفحة والتفاعلات الدقيقة
    ============================================================ */
 
-[data-reveal] {
+html.js [data-reveal] {
   opacity: 0;
   transform: translateY(22px);
   transition: opacity 0.75s var(--ease), transform 0.75s var(--ease);
   transition-delay: calc(var(--i, 0) * 80ms);
 }
 
-[data-reveal].is-in {
+html.js [data-reveal].is-in {
   opacity: 1;
   transform: none;
+}
+
+@media print {
+  html.js [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
 }
 
 .head-inner { transition: height 0.35s var(--ease); }

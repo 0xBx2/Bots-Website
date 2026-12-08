@@ -26,6 +26,7 @@ function head({ title, description }) {
 <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/css/app.css">
+<script>document.documentElement.classList.add('js');</script>
 </head>`;
 }
 

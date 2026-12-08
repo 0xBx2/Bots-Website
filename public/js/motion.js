@@ -28,6 +28,23 @@ if (reduce || !('IntersectionObserver' in window)) {
   );
 
   revealItems.forEach((el) => io.observe(el));
+
+  // شبكة أمان: أي عنصر بقى فوق حدود الشاشة وما اتكشفش (قفزة لأسفل الصفحة،
+  // مرساة، أو متصفح مابيشغّلش الـ observer) بيتكشف غصب عنه.
+  const sweep = () => {
+    const limit = window.innerHeight + 120;
+    revealItems.forEach((el) => {
+      if (el.classList.contains('is-in')) return;
+      if (el.getBoundingClientRect().top < limit) {
+        el.classList.add('is-in');
+        io.unobserve(el);
+      }
+    });
+  };
+  setTimeout(sweep, 1200);
+  setTimeout(sweep, 3000);
+  window.addEventListener('hashchange', () => setTimeout(sweep, 60));
+  window.addEventListener('beforeprint', () => revealItems.forEach((el) => el.classList.add('is-in')));
 }
 
 // الهيدر بيتقلّص ويزود التعتيم بعد أول تمرير
