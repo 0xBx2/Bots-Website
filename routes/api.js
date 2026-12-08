@@ -21,12 +21,24 @@ function fail(res, status, message, code) {
   return res.status(status).json({ error: message, code });
 }
 
+/**
+ * أصل الموقع لروابط البريد: BASE_URL لو مضبوط على دومين حقيقي،
+ * وإلا بنبنيه من الطلب نفسه (ورا nginx مع trust proxy ده بيطلع https الصحيح).
+ */
+function originFor(req) {
+  const configured = String(process.env.BASE_URL || '').replace(/\/$/, '');
+  if (configured && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(configured)) return configured;
+  const proto = req.protocol || 'http';
+  const host = req.get('host') || 'localhost';
+  return `${proto}://${host}`;
+}
+
 module.exports = function apiRouter(ctx) {
   const router = express.Router();
   const { manager, baseUrl } = ctx;
 
-  async function sendVerification(user) {
-    const link = `${baseUrl}/verify?token=${user.verify_token}`;
+  async function sendVerification(user, req) {
+    const link = `${originFor(req)}/verify?token=${user.verify_token}`;
     await mailer.send({
       to: user.email,
       subject: 'تفعيل حسابك في حَيدرة',
@@ -85,7 +97,7 @@ module.exports = function apiRouter(ctx) {
       verifyExpires: Date.now() + VERIFY_TTL_MS,
     });
 
-    const link = await sendVerification(user);
+    const link = await sendVerification(user, req);
     db.audit.add({ userId: user.id, action: 'signup', ip });
 
     res.status(201).json({
@@ -131,7 +143,7 @@ module.exports = function apiRouter(ctx) {
 
     const verifyToken = token();
     db.users.setVerifyToken(row.id, verifyToken, Date.now() + VERIFY_TTL_MS);
-    const link = await sendVerification(db.users.byId(row.id));
+    const link = await sendVerification(db.users.byId(row.id), req);
     res.json({
       ok: true,
       message: 'بعتنا رابط تفعيل جديد.',
@@ -157,6 +169,18 @@ module.exports = function apiRouter(ctx) {
     const phone = normalizePhone(req.body.phone);
     if (!isValidPhone(phone)) {
       return fail(res, 400, 'رقم غير صالح — اكتبه بالصيغة الدولية بدون + ولا مسافات (مثال: 201012345678)');
+    }
+
+    const already = db.sessions
+      .listForUser(user.id)
+      .find((row) => row.phone === phone && row.status !== 'removed');
+    if (already) {
+      return fail(
+        res,
+        409,
+        'الرقم ده مربوط بالفعل على حسابك — افصل الجلسة القديمة الأول من لوحة التحكم',
+        'duplicate'
+      );
     }
 
     const plan = plans.planFor(user);
@@ -190,6 +214,8 @@ module.exports = function apiRouter(ctx) {
       });
     } catch (err) {
       db.sessions.setStatus(id, 'disconnected', err.message);
+      // محاولة فاشلة مش المفروض تاخد مكان في حد الخطة
+      db.sessions.remove(id);
       db.audit.add({ userId: user.id, action: 'pair_failed', meta: err.message, ip: req.ip });
       return fail(res, 502, 'تعذّر طلب كود الاقتران: ' + err.message, 'whatsapp');
     }

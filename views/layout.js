@@ -1,5 +1,11 @@
 'use strict';
 
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
 const NAV = [
   { href: '/', label: 'الرئيسية', key: 'home' },
   { href: '/plans', label: 'الخطط', key: 'plans' },
@@ -40,9 +46,9 @@ function header({ active, user }) {
   const actions = user
     ? `${user.isAdmin ? '<a class="btn btn-ghost btn-sm" href="/admin">الإدارة</a>' : ''}
        <a class="btn btn-primary btn-sm" href="/pair">ربط رقم</a>
-       <a class="account-chip" href="/dashboard" title="${user.name}">
-         <span class="account-initial">${user.name.trim().charAt(0)}</span>
-         <span class="account-name">${user.name.split(' ')[0]}</span>
+       <a class="account-chip" href="/dashboard" title="${esc(user.name)}">
+         <span class="account-initial">${esc(user.name.trim().charAt(0))}</span>
+         <span class="account-name">${esc(user.name.split(' ')[0])}</span>
        </a>`
     : `<a class="btn btn-ghost btn-sm" href="/login">تسجيل الدخول</a>
        <a class="btn btn-primary btn-sm" href="/signup">ابدأ مجانًا</a>`;

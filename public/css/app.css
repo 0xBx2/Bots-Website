@@ -1912,3 +1912,6 @@ html.js [data-reveal].is-in {
   .cmd-legend { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .cmd-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* أزرار رأس لوحة التحكم */
+.dash-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

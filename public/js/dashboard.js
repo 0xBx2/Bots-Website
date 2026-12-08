@@ -53,3 +53,17 @@ if (document.querySelector('[data-live-id]')) {
   setInterval(refreshStatus, 15000);
   refreshStatus();
 }
+
+// خروج من الحساب
+const logoutButton = document.querySelector('[data-logout]');
+if (logoutButton) {
+  logoutButton.addEventListener('click', async () => {
+    logoutButton.disabled = true;
+    try {
+      await api('/api/auth/logout', { method: 'POST' });
+    } catch {
+      /* الكوكي بيتمسح من السيرفر؛ بنكمل للرئيسية */
+    }
+    window.location.href = '/';
+  });
+}

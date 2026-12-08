@@ -634,7 +634,7 @@ function dashboard({ user, sessions, plan, live }) {
     ? sessions.map((s) => `
         <li class="session">
           <div class="session-main">
-            <span class="session-label">${s.label}</span>
+            <span class="session-label">${esc(s.label)}</span>
             <span class="session-phone mono" dir="ltr">+${s.phone}</span>
           </div>
           <div class="session-meta">
@@ -656,10 +656,13 @@ function dashboard({ user, sessions, plan, live }) {
   <div class="wrap dash-head">
     <div>
       <span class="eyebrow">لوحة التحكم</span>
-      <h1>أهلًا، ${user.name.split(' ')[0]}.</h1>
+      <h1>أهلًا، ${esc(user.name.split(' ')[0])}.</h1>
       <p class="lede">كل أرقامك وحالتها في مكان واحد.</p>
     </div>
-    <a class="btn btn-primary" href="/pair" ${canAdd ? '' : 'aria-disabled="true" data-limit="1"'}>+ ربط رقم</a>
+    <div class="dash-actions">
+      <a class="btn btn-primary" href="/pair" ${canAdd ? '' : 'aria-disabled="true" data-limit="1"'}>+ ربط رقم</a>
+      <button class="btn btn-ghost btn-sm" type="button" data-logout>خروج</button>
+    </div>
   </div>
 </section>
 

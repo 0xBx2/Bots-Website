@@ -34,7 +34,13 @@ function loadCommands() {
   const dir = path.join(__dirname, 'commands');
   const map = new Map();
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
-    const cmd = require(path.join(dir, file));
+    let cmd;
+    try {
+      cmd = require(path.join(dir, file));
+    } catch (err) {
+      console.error(`  ⚠ أمر ${file} مش قادر يتحمّل، تخطيناه:`, err.message);
+      continue;
+    }
     if (!cmd || !cmd.name || typeof cmd.run !== 'function') continue;
     map.set(cmd.name, cmd);
     for (const alias of cmd.aliases || []) map.set(alias, cmd);
