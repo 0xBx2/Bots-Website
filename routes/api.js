@@ -69,6 +69,13 @@ module.exports = function apiRouter(ctx) {
     return mailer.configured() || process.env.NODE_ENV !== 'production';
   }
 
+  /** وفي الإنتاج كمان BASE_URL حقيقي، عشان الرابط ميتيناش من Host الطلب. */
+  function baseUrlReady() {
+    if (process.env.NODE_ENV !== 'production') return true;
+    const configured = String(process.env.BASE_URL || '').replace(/\/$/, '');
+    return Boolean(configured) && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(configured);
+  }
+
   async function sendVerification(user, req) {
     const link = `${originFor(req)}/verify?token=${user.verify_token}`;
     await mailer.send({
@@ -109,10 +116,12 @@ module.exports = function apiRouter(ctx) {
     const ip = req.ip || 'unknown';
     const limit = ratelimit.hit(`signup:${ip}`, 8, 60 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    if (!baseUrlReady()) {
+      return fail(res, 503, 'BASE_URL مش مضبوط على السيرفر — كلّم صاحب الموقع', 'config');
+    }
     if (!mailReady()) {
       return fail(res, 503, 'إرسال البريد مش مضبوط على السيرفر دلوقتي — كلّم صاحب الموقع', 'mail_config');
     }
-
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
@@ -187,6 +196,9 @@ module.exports = function apiRouter(ctx) {
 
     const limit = ratelimit.hit(`resend:${row.id}`, 4, 30 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    if (!baseUrlReady()) {
+      return fail(res, 503, 'BASE_URL مش مضبوط على السيرفر — كلّم صاحب الموقع', 'config');
+    }
     if (!mailReady()) {
       return fail(res, 503, 'إرسال البريد مش مضبوط على السيرفر دلوقتي — كلّم صاحب الموقع', 'mail_config');
     }
