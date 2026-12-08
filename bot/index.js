@@ -13,7 +13,7 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { initDb, getDb } = require('../lib/db');
-const { listLinked, sessionDir } = require('../lib/session-store');
+const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
 const status = require('../lib/session-status');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
@@ -43,7 +43,9 @@ function loadCommands() {
     }
     if (!cmd || !cmd.name || typeof cmd.run !== 'function') continue;
     map.set(cmd.name, cmd);
-    for (const alias of cmd.aliases || []) map.set(alias, cmd);
+    // الأسماء البديلة لازم تكون مصفوفة — قيمة غلط في ملف أمر متكسرش تحميل الباقي
+    const aliases = Array.isArray(cmd.aliases) ? cmd.aliases : [];
+    for (const alias of aliases) if (alias) map.set(String(alias), cmd);
   }
   return map;
 }
@@ -54,6 +56,12 @@ function extractText(message) {
     (message.extendedTextMessage && message.extendedTextMessage.text) ||
     (message.imageMessage && message.imageMessage.caption) ||
     (message.videoMessage && message.videoMessage.caption) ||
+    // ردود الأزرار والقوائم بتوصل كنص في حقل مختلف
+    (message.buttonsResponseMessage && message.buttonsResponseMessage.selectedButtonId) ||
+    (message.templateButtonReplyMessage && message.templateButtonReplyMessage.selectedId) ||
+    (message.listResponseMessage &&
+      message.listResponseMessage.singleSelectReply &&
+      message.listResponseMessage.singleSelectReply.selectedRowId) ||
     ''
   );
 }
@@ -77,7 +85,26 @@ async function start() {
   const makeWASocket = baileys.default || baileys.makeWASocket;
   const { useMultiFileAuthState } = baileys;
 
-  const active = new Map(); // sessionId -> socket
+  // sessionId -> { sock, state: 'connecting' | 'connected', phone }
+  const active = new Map();
+  // sessionId -> { timer, attempt }  إعادة محاولة مجدولة
+  const retries = new Map();
+  // عدد المرات اللي الجلسة فشلت فيها ورا بعض — بترجع صفر أول ما تتصل
+  const failures = new Map();
+  let syncing = false;
+
+  function scheduleReconnect(session, attempt) {
+    if (retries.has(session.id)) return;
+    // 2، 4، 8، 16، 32، وبعدها 60 ثانية كحد أقصى
+    const delay = Math.min(60000, 2000 * 2 ** Math.max(0, attempt - 1));
+    const timer = setTimeout(() => {
+      retries.delete(session.id);
+      connect(session).catch((err) => console.error('  فشل إعادة تشغيل جلسة:', err.message));
+    }, delay);
+    timer.unref?.();
+    retries.set(session.id, { timer, attempt });
+    console.log(`  ↻ ${session.label} هنحاول تاني بعد ${Math.round(delay / 1000)} ثانية`);
+  }
 
   async function connect(session) {
     const dir = sessionDir(session.id);
@@ -85,85 +112,144 @@ async function start() {
       console.log(`  تخطي ${session.label}: ملفات الجلسة مش موجودة في ${dir}`);
       return;
     }
+    // المكان بيتحجز قبل أي await: عمرها ما يبقى فيه اتصالين على نفس ملفات الاعتماد
+    if (active.has(session.id) || retries.has(session.id)) return;
 
-    const { state, saveCreds } = await useMultiFileAuthState(dir);
-    const sock = makeWASocket({
-      auth: state,
-      printQRInTerminal: false,
-      browser: ['Haydra', 'Chrome', '1.0.0'],
-    });
+    const entry = { sock: null, state: 'connecting', phone: session.phone };
+    active.set(session.id, entry);
 
-    active.set(session.id, sock);
-    sock.ev.on('creds.update', saveCreds);
+    try {
+      const { state, saveCreds } = await useMultiFileAuthState(dir);
+      const sock = makeWASocket({
+        auth: state,
+        printQRInTerminal: false,
+        browser: ['Haydra', 'Chrome', '1.0.0'],
+      });
 
-    sock.ev.on('connection.update', (update) => {
-      if (update.connection === 'open') {
-        console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
-        status.markConnected(session.id, session.phone);
-      }
-      if (update.connection === 'close') {
-        console.log(`  × ${session.label} انقطع`);
-        active.delete(session.id);
-        status.markDisconnected(session.id, 'الاتصال اتقفل');
-      }
-    });
+      entry.sock = sock;
+      sock.ev.on('creds.update', saveCreds);
 
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
-      if (type !== 'notify') return;
-      for (const msg of messages) {
-        if (!msg.message || msg.key.fromMe) continue;
-        const text = extractText(msg.message).trim();
-        if (!text.startsWith(PREFIX)) continue;
-
-        const [rawName, ...args] = text.slice(PREFIX.length).split(/\s+/);
-        const command = commands.get((rawName || '').toLowerCase());
-        if (!command) continue;
-
-        const reply = (body) => sock.sendMessage(msg.key.remoteJid, { text: body }, { quoted: msg });
-        try {
-          await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt });
-        } catch (err) {
-          console.error('  خطأ في الأمر:', command.name, err.message);
-          reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');
+      sock.ev.on('connection.update', (update) => {
+        if (update.connection === 'open') {
+          entry.state = 'connected';
+          failures.delete(session.id);
+          console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
+          status.markConnected(session.id, session.phone);
         }
-      }
-    });
+        if (update.connection === 'close') {
+          const code =
+            update.lastDisconnect && update.lastDisconnect.error && update.lastDisconnect.error.output
+              ? update.lastDisconnect.error.output.statusCode
+              : null;
+          // 401 = الجهاز اتفصل من الموبايل: إعادة المحاولة مش هتنجح
+          const loggedOut = code === 401;
+          entry.state = 'disconnected';
+          active.delete(session.id);
+          console.log(`  × ${session.label} انقطع${loggedOut ? ' (الجهاز اتفصل من الموبايل)' : ''}`);
+          status.markDisconnected(session.id, loggedOut ? 'الجهاز اتفصل من الموبايل' : 'الاتصال اتقفل');
+          if (loggedOut) {
+            // الجهاز اتفصل من الموبايل: بنعلّم الجلسة في قاعدة البيانات كمان،
+            // وإلا sync() هيعيد تشغيلها كل 20 ثانية على الفاضي
+            markSessionDisconnected(session.id, 'الجهاز اتفصل من الموبايل');
+            return;
+          }
+          const attempt = (failures.get(session.id) || 0) + 1;
+          failures.set(session.id, attempt);
+          scheduleReconnect(session, attempt);
+        }
+      });
 
-    console.log(`  تشغيل ${session.label} (+${session.phone})…`);
+      sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (type !== 'notify') return;
+        for (const msg of messages) {
+          if (!msg.message || msg.key.fromMe) continue;
+          const text = extractText(msg.message).trim();
+          if (!text.startsWith(PREFIX)) continue;
+
+          const [rawName, ...args] = text.slice(PREFIX.length).split(/\s+/);
+          const command = commands.get((rawName || '').toLowerCase());
+          if (!command) continue;
+
+          const jid = msg.key && msg.key.remoteJid;
+          // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
+          // بدل ما يبقى unhandled rejection يوقّع العملية
+          const reply = (body) => {
+            if (!jid) return Promise.resolve(null);
+            return sock.sendMessage(jid, { text: body }, { quoted: msg }).catch((err) => {
+              console.error('  مش قادر أبعت الرد:', err.message);
+              return null;
+            });
+          };
+          try {
+            await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt });
+          } catch (err) {
+            console.error('  خطأ في الأمر:', command.name, err.message);
+            reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');
+          }
+        }
+      });
+
+      console.log(`  تشغيل ${session.label} (+${session.phone})…`);
+    } catch (err) {
+      active.delete(session.id);
+      status.markDisconnected(session.id, err.message);
+      const attempt = (failures.get(session.id) || 0) + 1;
+      failures.set(session.id, attempt);
+      scheduleReconnect(session, attempt);
+      throw err;
+    }
   }
 
   // يزامن قائمة الأرقام المتصلة مع اللي شغال فعليًا
   async function sync() {
-    const linked = listLinked();
-    const ids = new Set(linked.map((s) => s.id));
+    if (syncing) return; // دورة واحدة في نفس الوقت
+    syncing = true;
+    try {
+      const linked = listLinked();
+      const ids = new Set(linked.map((s) => s.id));
 
-    for (const session of linked) {
-      if (!active.has(session.id)) {
+      for (const session of linked) {
+        // اللي بيتصل أو مستني إعادة محاولة مش بنلمسه
+        if (active.has(session.id) || retries.has(session.id)) continue;
         await connect(session).catch((err) => console.error('  فشل تشغيل جلسة:', err.message));
       }
-    }
 
-    for (const [id, sock] of active) {
-      if (ids.has(id)) continue;
-      try {
-        sock.end?.(undefined);
-      } catch {
-        /* مقفول أصلًا */
+      for (const [id, waiting] of retries) {
+        if (ids.has(id)) continue;
+        clearTimeout(waiting.timer);
+        retries.delete(id);
+        failures.delete(id);
+        console.log('  وقفنا إعادة محاولة جلسة اتشالت من المنصة:', id);
       }
-      active.delete(id);
-      status.markDisconnected(id, 'الجلسة اتشالت من المنصة');
-      console.log('  وقفنا جلسة اتشالت من المنصة:', id);
+
+      for (const [id, entry] of active) {
+        if (ids.has(id)) continue;
+        try {
+          entry.sock?.end?.(undefined);
+        } catch {
+          /* مقفول أصلًا */
+        }
+        active.delete(id);
+        failures.delete(id);
+        status.markDisconnected(id, 'الجلسة اتشالت من المنصة');
+        console.log('  وقفنا جلسة اتشالت من المنصة:', id);
+      }
+    } finally {
+      syncing = false;
     }
   }
 
   await sync();
   setInterval(sync, 20 * 1000);
 
-  // نبضة كل ٣٠ ثانية: من غيرها "متصل الآن" في لوحة التحكم تبقى حالة قديمة
+  // نبضة كل ٣٠ ثانية: من غيرها "متصل الآن" في لوحة التحكم تبقى حالة قديمة.
+  // بتروح بس للجلسات المفتوحة فعلًا — السوكيت اللي لسه بيتصل مش "متصل".
   setInterval(() => {
-    for (const [id, sock] of active) {
-      if (sock && sock.user) status.markConnected(id, sock.user.id ? String(sock.user.id).split(':')[0] : null);
-      else status.markConnected(id);
+    for (const [id, entry] of active) {
+      if (entry.state !== 'connected' || !entry.sock) continue;
+      const phone =
+        entry.sock.user && entry.sock.user.id ? String(entry.sock.user.id).split(':')[0] : entry.phone;
+      status.markConnected(id, phone);
     }
   }, 30 * 1000).unref?.();
 
