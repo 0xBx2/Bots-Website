@@ -36,7 +36,7 @@ function home({ user }) {
   return `
 <section class="hero">
   <div class="wrap hero-grid">
-    <div class="hero-copy">
+    <div class="hero-copy" data-reveal>
       <span class="eyebrow">منصة حَيدرة</span>
       <h1>اربط رقمك بالبوت<br>في أقل من <span class="hl">دقيقة</span>.</h1>
       <p class="lede">أدخل رقم واتساب، خُد كود اقتران من المتصفح، وأدخله من التطبيق. من غير QR، ومن غير برامج وسيطة، ومن غير ما تسيب جهازك شغّال.</p>
@@ -48,27 +48,48 @@ function home({ user }) {
     </div>
 
     <div class="hero-visual">
-      <div class="term">
-        <div class="term-bar">
-          <span class="dots"><i></i><i></i><i></i></span>
-          <span class="term-title mono">haydra · link</span>
-        </div>
-        <div class="term-body mono">
-          <p class="cmd"><span class="prompt">$</span> haydra link <span class="num">+20 101 234 5678</span></p>
-          <p class="ok">✓ الرقم جاهز للاقتران</p>
-          <p class="dim">← جاري طلب الكود من واتساب…</p>
-          <div class="code-block">
-            <span class="code-label">كود الاقتران</span>
-            <div class="code-cells" data-demo-code="A7K2-9QF4"></div>
-            <div class="code-foot">
-              <span>ينتهي بعد <b class="mono">01:58</b></span>
-              <span class="copy-hint">اضغط للنسخ</span>
+      <div class="stage">
+        <div class="stage-glow" aria-hidden="true"></div>
+        <svg class="stage-rings" viewBox="0 0 520 520" aria-hidden="true">
+          <circle cx="260" cy="260" r="248"></circle>
+          <circle cx="260" cy="260" r="198"></circle>
+          <circle cx="260" cy="260" r="152" class="dashed"></circle>
+        </svg>
+
+        <div class="device">
+          <div class="device-notch"></div>
+          <div class="device-screen">
+            <div class="device-head">
+              <span class="device-avatar">ح</span>
+              <span class="device-name">حَيدرة<span class="device-sub mono">HAYDRA BOT</span></span>
+              <span class="device-live mono">متصل</span>
+            </div>
+            <div class="chat">
+              <div class="bubble bubble--bot">أهلًا، أنا حَيدرة.</div>
+              <div class="bubble bubble--bot">اكتب <span class="mono">.menu</span> تشوف الأوامر.</div>
+              <div class="bubble bubble--user mono">.menu</div>
+              <div class="bubble bubble--bot bubble--list">
+                <span class="cmd-row"><b class="mono">.menu</b>كل الأوامر</span>
+                <span class="cmd-row"><b class="mono">.sticker</b>ملصقات</span>
+                <span class="cmd-row"><b class="mono">.ai</b>مساعد ذكي</span>
+              </div>
+              <div class="typing"><i></i><i></i><i></i></div>
             </div>
           </div>
-          <p class="dim">الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف</p>
+        </div>
+
+        <div class="pair-card">
+          <div class="pair-card-top">
+            <span class="mono">PAIRING CODE</span>
+            <span class="pair-status"><i></i>بانتظار التأكيد</span>
+          </div>
+          <div class="code-cells" data-typing-code="H7K2-9QF4"></div>
+          <div class="pair-card-foot">
+            <span>ينتهي بعد <b class="mono">01:58</b></span>
+            <span class="mono" dir="ltr">+20 101 234 5678</span>
+          </div>
         </div>
       </div>
-      <div class="hero-badge mono">HAYDRA · v1</div>
     </div>
   </div>
 </section>
@@ -84,11 +105,11 @@ function home({ user }) {
 
 <section class="section" id="how">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">01 — الطريقة</span>
       <h2>ثلاث خطوات، ورقمك شغّال.</h2>
     </div>
-    <div class="steps">
+    <div class="steps" data-reveal>
       <article class="step">
         <span class="step-num mono">01</span>
         <h3>أنشئ حسابك وفعّل بريدك</h3>
@@ -110,11 +131,11 @@ function home({ user }) {
 
 <section class="section section--alt" id="features">
   <div class="wrap">
-    <div class="section-head">
+    <div class="section-head" data-reveal>
       <span class="eyebrow">02 — المزايا</span>
       <h2>مبنية للاستخدام اليومي، مش للعرض.</h2>
     </div>
-    <div class="features">
+    <div class="features" data-reveal>
       <article class="feature">
         <span class="feature-icon">${ICONS.key}</span>
         <h3>كود اقتران بدل QR</h3>
@@ -151,14 +172,14 @@ function home({ user }) {
 
 <section class="section" id="plans-teaser">
   <div class="wrap">
-    <div class="section-head section-head--split">
+    <div class="section-head section-head--split" data-reveal>
       <div>
         <span class="eyebrow">03 — الخطط</span>
         <h2>تبدأ برقم واحد. تكبر لما تحتاج.</h2>
       </div>
       <a class="link-arrow" href="/plans">مقارنة كاملة ←</a>
     </div>
-    <div class="plan-grid">
+    <div class="plan-grid" data-reveal>
       ${planCard(PLANS.free, { compact: true })}
       ${planCard(PLANS.unlimited, { compact: true })}
     </div>
@@ -166,7 +187,7 @@ function home({ user }) {
 </section>
 
 <section class="cta-band">
-  <div class="wrap cta-inner">
+  <div class="wrap cta-inner" data-reveal>
     <div>
       <h2>رقمك على بعد خطوة.</h2>
       <p>سجّل، فعّل بريدك، واطلب أول كود اقتران.</p>
@@ -252,7 +273,7 @@ function plans({ user }) {
 </section>
 
 <section class="cta-band">
-  <div class="wrap cta-inner">
+  <div class="wrap cta-inner" data-reveal>
     <div>
       <h2>ابدأ بالمجانية.</h2>
       <p>رقم واحد، وكل اللي تحتاجه للبداية.</p>
@@ -262,7 +283,25 @@ function plans({ user }) {
 </section>`;
 }
 
-function pair({ user, mock }) {
+const DIAL_CODES = [
+  ['20', 'مصر'],
+  ['966', 'السعودية'],
+  ['971', 'الإمارات'],
+  ['965', 'الكويت'],
+  ['974', 'قطر'],
+  ['973', 'البحرين'],
+  ['968', 'عمان'],
+  ['962', 'الأردن'],
+  ['964', 'العراق'],
+  ['218', 'ليبيا'],
+  ['249', 'السودان'],
+  ['967', 'اليمن'],
+  ['212', 'المغرب'],
+  ['213', 'الجزائر'],
+  ['216', 'تونس'],
+];
+
+function pair({ user, mock, usage }) {
   if (!user) {
     return `
 <section class="page-head">
@@ -278,65 +317,114 @@ function pair({ user, mock }) {
 </section>`;
   }
 
+  const used = usage ? usage.used : 0;
+  const limit = usage && usage.limit === Infinity ? '∞' : String(usage ? usage.limit : 1);
+  const planName = usage ? usage.planName : 'المجانية';
+
   return `
 <section class="page-head page-head--tight">
   <div class="wrap">
     <span class="eyebrow">ربط رقم</span>
     <h1>اطلب كود الاقتران.</h1>
-    <p class="lede">اكتب رقم واتساب بالصيغة الدولية. الكود بيظهر هنا وتكتبه في تطبيق واتساب على تليفونك.</p>
+    <p class="lede">ثلاث خطوات: رقمك، الكود، والتأكيد. الكود بيظهر هنا وتكتبه في تطبيق واتساب على تليفونك.</p>
   </div>
 </section>
 
 <section class="section section--tight">
   <div class="wrap pair-grid">
-    <div class="panel panel--form">
+    <div class="panel panel--form" data-reveal>
+      <ol class="stepper" id="stepper">
+        <li class="is-active" data-step="1"><span class="step-dot mono">1</span><span>الرقم</span></li>
+        <li data-step="2"><span class="step-dot mono">2</span><span>الكود</span></li>
+        <li data-step="3"><span class="step-dot mono">3</span><span>التأكيد</span></li>
+      </ol>
+
       <form id="pair-form" novalidate>
         <div class="field">
           <label for="phone">رقم واتساب</label>
-          <div class="input-group" dir="ltr">
-            <span class="input-prefix mono">+</span>
+          <div class="phone-row">
+            <select id="dial" class="input select" aria-label="كود الدولة">
+              ${DIAL_CODES.map(([code, name]) => `<option value="${code}"${code === '20' ? ' selected' : ''}>${name} +${code}</option>`).join('')}
+            </select>
             <input id="phone" name="phone" class="input mono" inputmode="numeric" autocomplete="tel"
-                   placeholder="201012345678" value="" required>
+                   placeholder="1012345678" dir="ltr" required>
           </div>
-          <p class="hint">الصيغة الدولية بدون + ولا مسافات. مثال: 201012345678</p>
+          <p class="hint">من غير 0 في الأول ومن غير مسافات. مثال لمصر: 1012345678</p>
         </div>
+
         <div class="field">
           <label for="label">اسم الجلسة</label>
           <input id="label" name="label" class="input" placeholder="رقمي الأساسي" maxlength="40" value="رقمي الأساسي">
           <p class="hint">اسم بسيط يفرّق بين أرقامك في لوحة التحكم.</p>
         </div>
+
         <button class="btn btn-primary btn-block" type="submit" id="pair-submit">اطلب الكود</button>
         <p class="form-error" id="pair-error" hidden></p>
       </form>
 
-      <div class="code-result" id="code-result" hidden>
-        <span class="code-label">كود الاقتران</span>
-        <p class="code-summary" id="code-summary"></p>
-        <div class="code-cells code-cells--lg" id="code-cells"></div>
-        <div class="code-foot">
-          <span>ينتهي بعد <b class="mono" id="code-timer">--:--</b></span>
-          <button class="btn-copy" type="button" id="copy-code">نسخ الكود</button>
+      <div class="code-step" id="code-step" hidden>
+        <div class="code-head">
+          <div class="ring">
+            <svg viewBox="0 0 60 60" aria-hidden="true">
+              <circle class="ring-track" cx="30" cy="30" r="26"></circle>
+              <circle class="ring-value" id="ring-value" cx="30" cy="30" r="26"></circle>
+            </svg>
+            <span class="ring-time mono" id="ring-time">02:00</span>
+          </div>
+          <div class="code-head-text">
+            <span class="code-label">كود الاقتران</span>
+            <p class="code-summary" id="code-summary"></p>
+          </div>
         </div>
-        <p class="code-status" id="code-status">افتح واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف.</p>
+
+        <div class="code-cells code-cells--lg" id="code-cells"></div>
+
         <div class="code-actions">
-          <button class="btn btn-ghost btn-sm" type="button" id="pair-again">اطلب كود جديد</button>
+          <button class="btn btn-primary btn-sm" type="button" id="copy-code">نسخ الكود</button>
+          <button class="btn btn-ghost btn-sm" type="button" id="pair-again">كود جديد</button>
           <button class="btn btn-ghost btn-sm" type="button" id="change-number">تغيير الرقم</button>
+        </div>
+
+        <div class="pair-wait" id="pair-wait">
+          <span class="wait-dots"><i></i><i></i><i></i></span>
+          <span>بنستنى تأكيد الربط من واتساب…</span>
+        </div>
+
+        <p class="code-status" id="code-status">افتح واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف.</p>
+      </div>
+
+      <div class="done-step" id="done-step" hidden>
+        <span class="done-icon">✓</span>
+        <h2>الرقم اتصل.</h2>
+        <p class="done-text" id="done-text"></p>
+        <div class="code-actions">
+          <a class="btn btn-primary btn-sm" href="/dashboard">لوحة التحكم</a>
+          <button class="btn btn-ghost btn-sm" type="button" id="pair-another">ربط رقم آخر</button>
         </div>
       </div>
     </div>
 
-    <aside class="panel panel--side">
+    <aside class="panel panel--side" data-reveal>
+      <div class="usage">
+        <span class="usage-label mono">خطتك</span>
+        <span class="usage-value">${planName}</span>
+        <span class="usage-count mono">${used} من ${limit}</span>
+      </div>
+
       <h2 class="side-title">قبل ما تبدأ</h2>
       <ol class="side-steps">
         <li>افتح واتساب على التليفون اللي عليه الرقم.</li>
         <li>الإعدادات ← الأجهزة المرتبطة ← ربط جهاز.</li>
         <li>اختار «ربط برقم الهاتف» واكتب الكود اللي ظهر هنا.</li>
       </ol>
+
       <div class="side-note">
         <span class="side-note-label mono">ملاحظة</span>
-        <p>الكود صالح دقيقتين تقريبًا. لو انتهى، اطلب كود جديد من نفس الصفحة.</p>
+        <p>الكود صالح دقيقتين تقريبًا، وبيتحدّث تلقائيًا لما الجلسة تتصل.</p>
       </div>
+
       ${mock ? '<div class="side-note side-note--warn"><span class="side-note-label mono">وضع تجريبي</span><p>مكتبة واتساب غير متصلة على هذا السيرفر، فالأكواد هنا وهمية للعرض فقط.</p></div>' : ''}
+
       <a class="link-arrow" href="/dashboard">رجوع للوحة التحكم ←</a>
     </aside>
   </div>

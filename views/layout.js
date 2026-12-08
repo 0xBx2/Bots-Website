@@ -96,7 +96,9 @@ function footer() {
  * قالب الصفحة الموحّد.
  */
 function layout({ title, description = 'منصة حَيدرة — كود اقتران لرقم واتساب من المتصفح.', active = '', body, user = null, mock = false, scripts = [] }) {
-  const tags = ['/js/app.js', ...scripts].map((src) => `<script type="module" src="${src}"></script>`).join('\n');
+  const tags = ['/js/motion.js', '/js/app.js', ...scripts]
+    .map((src) => `<script type="module" src="${src}"></script>`)
+    .join('\n');
   return `${head({ title, description })}
 <body data-page="${active}">
 <div class="bg-grid" aria-hidden="true"></div>

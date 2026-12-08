@@ -46,7 +46,17 @@ module.exports = function pagesRouter(ctx) {
       title: 'ربط رقم — حَيدرة',
       description: 'اطلب كود اقتران لرقم واتساب وأدخله من التطبيق.',
       active: 'dashboard',
-      body: pages.pair({ user: res.locals.user, mock: ctx.isMock() }),
+      body: pages.pair({
+        user: res.locals.user,
+        mock: ctx.isMock(),
+        usage: res.locals.user
+          ? {
+              used: sessions.countActive(res.locals.user.id),
+              limit: planFor(res.locals.user).maxNumbers,
+              planName: planFor(res.locals.user).name,
+            }
+          : null,
+      }),
       scripts: ['/js/pair.js'],
     });
   });

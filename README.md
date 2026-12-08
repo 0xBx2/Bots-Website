@@ -15,9 +15,17 @@
 |---|---|
 | ![الرئيسية](docs/screenshots/home.png) | ![الخطط](docs/screenshots/plans.png) |
 
-| ربط رقم | لوحة التحكم |
+| ربط رقم — خطوة الرقم | ربط رقم — الكود |
 |---|---|
-| ![ربط رقم](docs/screenshots/pair.png) | ![لوحة التحكم](docs/screenshots/dashboard.png) |
+| ![خطوة الرقم](docs/screenshots/pair-form.png) | ![الكود](docs/screenshots/pair.png) |
+
+| ربط رقم — تم الاقتران | لوحة التحكم |
+|---|---|
+| ![تم](docs/screenshots/pair-done.png) | ![لوحة التحكم](docs/screenshots/dashboard.png) |
+
+| موبايل — الرئيسية | موبايل — ربط رقم |
+|---|---|
+| ![موبايل الرئيسية](docs/screenshots/mobile-home.png) | ![موبايل ربط رقم](docs/screenshots/mobile-pair.png) |
 
 > الصور مأخوذة في الوضع التجريبي (`WHATSAPP_MOCK=1`)، فالكود الظاهر وهمي.
 
@@ -130,7 +138,39 @@ pm2 save
 
 ---
 
-## 5) النشر على سيرفر
+## 5) ربط أي بوت بالمنصة
+
+المنصة مش بتشغّل الأوامر بنفسها. هي بتعمل الجلسة (كود الاقتران)، بتحفظ ملفات الاعتماد في
+`sessions/<id>`، وبتحفظ حالة الرقم في `data/haydra.db`. أي بوت بتكتبه يقدر يشتغل على نفس
+الأرقام لو فتح نفس الجلسات.
+
+**الخطوات:**
+
+1. نفس الإعدادات: نفس `DB_FILE` ونفس `SESSIONS_DIR`، أو شغّل البوت من نفس مجلد المشروع.
+2. `npm install haydraxbaileys`.
+3. اقرأ الأرقام المتصلة من `lib/session-store.js`:
+
+```js
+const { listLinked, sessionDir } = require('./lib/session-store');
+
+for (const session of listLinked()) {
+  const { state, saveCreds } = await useMultiFileAuthState(sessionDir(session.id));
+  const sock = makeWASocket({ auth: state, printQRInTerminal: false });
+  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('messages.upsert', handler); // الأوامر بتاعتك هنا
+}
+```
+
+مثال كامل جاهز للتشغيل: `examples/my-bot.js` (`node examples/my-bot.js`).
+
+**قواعد لازم تلتزم بيها:**
+
+- جلسة واحدة = اتصال واحد. متشغّلش نفس الجلسة في عمليتين في نفس الوقت.
+- لما الربط ينجح، الموقع بيقفل اتصاله ويسيب الجلسة للبوت (handoff)، فمفيش تعارض.
+- البوت بيزامن نفسه كل 20 ثانية: رقم جديد يتصل يبدأ لوحده، ورقم يتشال يقف.
+- لو بوتك في مجلد تاني، ظبط `DB_FILE` و `SESSIONS_DIR` في `.env` بتاعه على مسارات المنصة.
+
+## 6) النشر على سيرفر
 
 1. ارفع المشروع على السيرفر (git clone أو zip).
 2. `npm install --omit=dev` ثم `npm install haydraxbaileys`.
@@ -172,7 +212,7 @@ server {
 
 ---
 
-## 6) الخطط
+## 7) الخطط
 
 | | المجانية | غير المحدودة |
 |---|---|---|
@@ -191,7 +231,7 @@ node -e "const db=require('better-sqlite3')('data/haydra.db'); db.prepare(\"UPDA
 
 ---
 
-## 7) بنية المشروع
+## 8) بنية المشروع
 
 ```
 server.js            تشغيل السيرفر وربط الراوترز
@@ -199,6 +239,7 @@ lib/db.js            قاعدة البيانات (users / wa_sessions / audit_lo
 lib/auth.js          تشفير كلمة السر + كوكي الجلسة (JWT)
 lib/plans.js         تعريف الخطط وحدودها
 lib/whatsapp.js      مدير جلسات واتساب + كود الاقتران (+ وضع تجريبي)
+lib/session-store.js واجهة يقرا منها أي بوت أرقام المنصة
 lib/mailer.js        إرسال البريد عبر SMTP
 lib/ratelimit.js     حدود بسيطة للطلبات
 routes/pages.js      صفحات الموقع
@@ -206,10 +247,11 @@ routes/api.js        واجهة JSON (تسجيل، تفعيل، ربط، فصل)
 views/               قوالب الصفحات
 public/              CSS و JavaScript المتصفح والخطوط والأيقونات
 bot/                 بوت الأوامر (index.js + commands/)
+examples/my-bot.js   مثال بوت خارجي بيشتغل على أرقام المنصة
 scripts/seed.js      حساب عرض للتصميم
 ```
 
-## 8) بيانات العرض
+## 9) بيانات العرض
 
 ```bash
 node scripts/seed.js
@@ -224,14 +266,15 @@ DEMO_LOGIN=1
 
 (بيتجاهل تمامًا لما `NODE_ENV=production`.)
 
-## 9) اللي لسه ناقص
+## 10) اللي لسه ناقص
 
 - بوابة دفع للخطة غير المحدودة (الترقية يدوية دلوقتي).
 - استعادة كلمة السر (الجدول فيه أعمدة `reset_token` جاهزة، الصفحة لسه مش متعملة).
 - تحميل الأوامر المتقدمة (يوتيوب/تيك توك) — البوت فيه الهيكل بس.
 - إشعارات عند فصل الجلسة من التليفون.
+- صفحة إدارة للأدمن (تفعيل الخطة المدفوعة من غير SQL).
 
-## 10) ملاحظات مهمة
+## 11) ملاحظات مهمة
 
 - Baileys مكتبة غير رسمية؛ أي رقم بيتوصل بيها معرّض للحظر. استخدامك للخدمة على مسؤوليتك.
 - المنصة غير مرتبطة رسميًا بـ WhatsApp LLC أو Meta.

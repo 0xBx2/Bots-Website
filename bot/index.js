@@ -2,7 +2,8 @@
 
 /**
  * بوت حَيدرة — العملية اللي بتشغّل الأوامر على الأرقام المربوطة.
- * بيقرأ الجلسات من نفس قاعدة بيانات الموقع (data/haydra.db) وملفات الاعتماد من sessions/.
+ * بيقرأ الجلسات من نفس قاعدة بيانات الموقع (data/haydra.db) وملفات الاعتماد من sessions/،
+ * وبيتابع الجديد كل 20 ثانية عشان أي رقم تربطه من الموقع يشتغل من غير restart.
  *
  * التشغيل: npm run bot
  */
@@ -12,9 +13,9 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { initDb, getDb } = require('../lib/db');
+const { listLinked, sessionDir } = require('../lib/session-store');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
-const SESSIONS_DIR = process.env.SESSIONS_DIR || path.join(__dirname, '..', 'sessions');
 const startedAt = Date.now();
 
 function banner() {
@@ -69,17 +70,13 @@ async function start() {
   const makeWASocket = baileys.default || baileys.makeWASocket;
   const { useMultiFileAuthState } = baileys;
 
-  const rows = getDb().prepare("SELECT * FROM wa_sessions WHERE status = 'linked'").all();
-  if (!rows.length) {
-    console.log('  مفيش أرقام مربوطة في قاعدة البيانات — اربط رقم من الموقع الأول.');
-    return;
-  }
+  const active = new Map(); // sessionId -> socket
 
-  for (const session of rows) {
-    const dir = path.join(SESSIONS_DIR, session.id);
+  async function connect(session) {
+    const dir = sessionDir(session.id);
     if (!fs.existsSync(dir)) {
       console.log(`  تخطي ${session.label}: ملفات الجلسة مش موجودة في ${dir}`);
-      continue;
+      return;
     }
 
     const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -89,11 +86,15 @@ async function start() {
       browser: ['Haydra', 'Chrome', '1.0.0'],
     });
 
+    active.set(session.id, sock);
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', (update) => {
       if (update.connection === 'open') console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
-      if (update.connection === 'close') console.log(`  × ${session.label} انقطع`);
+      if (update.connection === 'close') {
+        console.log(`  × ${session.label} انقطع`);
+        active.delete(session.id);
+      }
     });
 
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
@@ -119,6 +120,35 @@ async function start() {
 
     console.log(`  تشغيل ${session.label} (+${session.phone})…`);
   }
+
+  // يزامن قائمة الأرقام المتصلة مع اللي شغال فعليًا
+  async function sync() {
+    const linked = listLinked();
+    const ids = new Set(linked.map((s) => s.id));
+
+    for (const session of linked) {
+      if (!active.has(session.id)) {
+        await connect(session).catch((err) => console.error('  فشل تشغيل جلسة:', err.message));
+      }
+    }
+
+    for (const [id, sock] of active) {
+      if (ids.has(id)) continue;
+      try {
+        sock.end?.(undefined);
+      } catch {
+        /* مقفول أصلًا */
+      }
+      active.delete(id);
+      console.log('  وقفنا جلسة اتشالت من المنصة:', id);
+    }
+  }
+
+  await sync();
+  setInterval(sync, 20 * 1000);
+
+  const count = getDb().prepare("SELECT COUNT(*) AS n FROM wa_sessions WHERE status = 'linked'").get().n;
+  if (!count) console.log('  مفيش أرقام مربوطة دلوقتي — البوت هيستنى أي رقم جديد من الموقع.');
 }
 
 start().catch((err) => {
