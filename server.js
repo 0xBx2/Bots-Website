@@ -9,6 +9,7 @@ const cookieParser = require('cookie-parser');
 const { initDb, users } = require('./lib/db');
 const auth = require('./lib/auth');
 const { WhatsAppManager } = require('./lib/whatsapp');
+const sessionStatus = require('./lib/session-status');
 const pagesRouter = require('./routes/pages');
 const apiRouter = require('./routes/api');
 
@@ -28,11 +29,14 @@ const manager = new WhatsAppManager({
 
 manager.on('linked', ({ sessionId }) => {
   db.sessions.setStatus(sessionId, 'linked');
+  const row = db.sessions.byId(sessionId);
+  sessionStatus.markConnected(sessionId, row ? row.phone : null);
   console.log('[wa] الجلسة اتصلت:', sessionId);
 });
 
 manager.on('closed', ({ sessionId, loggedOut, reason }) => {
   db.sessions.setStatus(sessionId, loggedOut ? 'removed' : 'disconnected', reason);
+  sessionStatus.markDisconnected(sessionId, reason || null);
   console.log('[wa] الجلسة اتقفلت:', sessionId, reason);
 });
 

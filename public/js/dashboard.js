@@ -22,3 +22,34 @@ document.querySelectorAll('[data-limit]').forEach((link) => {
     toast('وصلت لحد الخطة المجانية — رقّم واحد. شوف الخطط للترقية.');
   });
 });
+
+// حالة كل رقم بتتحدث من السيرفر كل ١٥ ثانية (متصل / مش متصل)
+async function refreshStatus() {
+  let data;
+  try {
+    data = await api('/api/sessions/status');
+  } catch {
+    return;
+  }
+  const map = new Map((data.sessions || []).map((row) => [row.id, row]));
+  let connected = 0;
+
+  document.querySelectorAll('[data-live-id]').forEach((badge) => {
+    const row = map.get(badge.dataset.liveId);
+    if (!row || row.status === 'removed' || row.status === 'pending') return;
+    const on = !!row.connected;
+    if (on) connected += 1;
+    badge.classList.toggle('status--live', on);
+    badge.classList.toggle('status--off', !on);
+    badge.innerHTML = '<i></i>' + (on ? 'متصل الآن' : 'غير متصل');
+    badge.title = row.reason || (on ? 'نبضة حديثة من البوت' : 'مفيش نبضة حديثة');
+  });
+
+  const counter = document.getElementById('live-count');
+  if (counter) counter.textContent = String(connected);
+}
+
+if (document.querySelector('[data-live-id]')) {
+  setInterval(refreshStatus, 15000);
+  refreshStatus();
+}

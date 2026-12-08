@@ -14,6 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { initDb, getDb } = require('../lib/db');
 const { listLinked, sessionDir } = require('../lib/session-store');
+const status = require('../lib/session-status');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -90,10 +91,14 @@ async function start() {
     sock.ev.on('creds.update', saveCreds);
 
     sock.ev.on('connection.update', (update) => {
-      if (update.connection === 'open') console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
+      if (update.connection === 'open') {
+        console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
+        status.markConnected(session.id, session.phone);
+      }
       if (update.connection === 'close') {
         console.log(`  × ${session.label} انقطع`);
         active.delete(session.id);
+        status.markDisconnected(session.id, 'الاتصال اتقفل');
       }
     });
 
@@ -140,12 +145,21 @@ async function start() {
         /* مقفول أصلًا */
       }
       active.delete(id);
+      status.markDisconnected(id, 'الجلسة اتشالت من المنصة');
       console.log('  وقفنا جلسة اتشالت من المنصة:', id);
     }
   }
 
   await sync();
   setInterval(sync, 20 * 1000);
+
+  // نبضة كل ٣٠ ثانية: من غيرها "متصل الآن" في لوحة التحكم تبقى حالة قديمة
+  setInterval(() => {
+    for (const [id, sock] of active) {
+      if (sock && sock.user) status.markConnected(id, sock.user.id ? String(sock.user.id).split(':')[0] : null);
+      else status.markConnected(id);
+    }
+  }, 30 * 1000).unref?.();
 
   const count = getDb().prepare("SELECT COUNT(*) AS n FROM wa_sessions WHERE status = 'linked'").get().n;
   if (!count) console.log('  مفيش أرقام مربوطة دلوقتي — البوت هيستنى أي رقم جديد من الموقع.');

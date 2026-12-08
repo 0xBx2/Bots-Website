@@ -5,6 +5,10 @@ const { layout } = require('../views/layout');
 const pages = require('../views/pages');
 const { planFor } = require('../lib/plans');
 const { sessions, users } = require('../lib/db');
+const sessionStatus = require('../lib/session-status');
+const commandsMeta = require('../lib/commands-meta');
+
+const BOT_PREFIX = process.env.BOT_PREFIX || '.';
 
 module.exports = function pagesRouter(ctx) {
   const router = express.Router();
@@ -61,18 +65,56 @@ module.exports = function pagesRouter(ctx) {
     });
   });
 
+  router.get('/commands', (req, res) => {
+    render(res, {
+      title: 'أوامر البوت — حَيدرة',
+      description: 'كل أوامر بوت حَيدرة بشرح تفصيلي، مبنية من ملفات bot/commands نفسها.',
+      active: 'commands',
+      body: pages.commands({ groups: commandsMeta.grouped(), prefix: BOT_PREFIX }),
+    });
+  });
+
+  router.get('/admin', (req, res) => {
+    // الحماية على السيرفر: مفيش حساب أدمن يعني الصفحة مش موجودة أصلًا
+    if (!res.locals.user || !res.locals.user.isAdmin) {
+      res.status(404).type('html').send(
+        layout({
+          title: 'الصفحة مش موجودة — حَيدرة',
+          active: '',
+          body: pages.notFound(),
+          user: res.locals.user,
+          mock: ctx.isMock(),
+        })
+      );
+      return;
+    }
+    render(res, {
+      title: 'الإدارة — حَيدرة',
+      description: 'إدارة المستخدمين وتفعيل الخطة غير المحدودة.',
+      active: 'admin',
+      body: pages.admin({
+        me: res.locals.user,
+        users: users.listAll(),
+        counts: users.counts(),
+      }),
+      scripts: ['/js/admin.js'],
+    });
+  });
+
   router.get('/dashboard', (req, res) => {
     if (!res.locals.user) {
       return res.redirect('/login?next=/dashboard');
     }
+    const rows = sessions.listForUser(res.locals.user.id);
     render(res, {
       title: 'لوحة التحكم — حَيدرة',
       description: 'إدارة أرقام واتساب المرتبطة بالبوت.',
       active: 'dashboard',
       body: pages.dashboard({
         user: res.locals.user,
-        sessions: sessions.listForUser(res.locals.user.id),
+        sessions: rows,
         plan: planFor(res.locals.user),
+        live: Object.fromEntries(rows.map((row) => [row.id, sessionStatus.live(row.id)])),
       }),
       scripts: ['/js/dashboard.js'],
     });

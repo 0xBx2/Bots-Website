@@ -8,6 +8,7 @@ const plans = require('../lib/plans');
 const ratelimit = require('../lib/ratelimit');
 const mailer = require('../lib/mailer');
 const { normalizePhone, isValidPhone } = require('../lib/whatsapp');
+const sessionStatus = require('../lib/session-status');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VERIFY_TTL_MS = 1000 * 60 * 60 * 24; // 24 ساعة
@@ -39,6 +40,19 @@ module.exports = function apiRouter(ctx) {
     });
     return link;
   }
+
+  // ---------- حالة الأرقام الحقيقية ----------
+
+  router.get('/sessions/status', (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    const rows = db.sessions.listForUser(req.user.id);
+    res.json({
+      sessions: rows.map((row) => {
+        const live = sessionStatus.live(row.id);
+        return { id: row.id, status: row.status, connected: !!live.connected, at: live.at || null, reason: live.reason || null };
+      }),
+    });
+  });
 
   // ---------- الحساب ----------
 
@@ -204,6 +218,31 @@ module.exports = function apiRouter(ctx) {
     db.sessions.remove(session.id);
     db.audit.add({ userId: req.user.id, action: 'session_remove', meta: session.id, ip: req.ip });
     res.json({ ok: true });
+  });
+
+  // ---------- الإدارة ----------
+
+  router.post('/admin/users/:id/plan', (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    if (!req.user.isAdmin) return fail(res, 404, 'الصفحة مش موجودة', 'not_found');
+
+    const id = Number(req.params.id);
+    const plan = String(req.body.plan || '');
+    if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'مستخدم غير صحيح');
+    if (!plans.PLANS[plan]) return fail(res, 400, 'خطة غير معروفة');
+
+    const target = db.users.byId(id);
+    if (!target) return fail(res, 404, 'المستخدم مش موجود');
+
+    db.users.setPlan(target.id, plan);
+    db.audit.add({
+      userId: req.user.id,
+      action: 'admin.set_plan',
+      meta: JSON.stringify({ target: target.id, from: target.plan, to: plan }),
+      ip: req.ip || null,
+    });
+
+    res.json({ ok: true, user: { id: target.id, plan } });
   });
 
   return router;

@@ -1707,3 +1707,203 @@ html.js [data-reveal].is-in {
   .stepper li span:not(.step-dot) { display: none; }
   .stepper li::after { margin-inline: 8px; }
 }
+
+/* ============================================================
+   صفحة الأوامر
+   ============================================================ */
+
+.cmd-legend {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px;
+  margin-bottom: 34px;
+}
+
+.cmd-legend-item p {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--muted);
+}
+
+.cmd-label {
+  display: inline-block;
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.cmd-legend-value {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--txt);
+}
+
+.cmd-group { margin-bottom: 34px; }
+
+.cmd-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cmd-group-head h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cmd-count {
+  font-size: 11px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.cmd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+  gap: 16px;
+}
+
+.cmd-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), rgba(255, 255, 255, 0.008));
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.3s var(--ease), transform 0.3s var(--ease);
+}
+
+.cmd-card:hover {
+  border-color: rgba(47, 107, 255, 0.4);
+  transform: translateY(-2px);
+}
+
+.cmd-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cmd-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--txt);
+  background: rgba(47, 107, 255, 0.12);
+  border: 1px solid rgba(47, 107, 255, 0.28);
+  border-radius: 9px;
+  padding: 4px 10px;
+}
+
+.cmd-alias {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cmd-desc {
+  margin: 12px 0 0;
+  font-size: 13.5px;
+  color: var(--txt-2);
+}
+
+.cmd-detail {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--muted);
+}
+
+.cmd-usage,
+.cmd-examples {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cmd-usage code {
+  font-size: 12px;
+  color: var(--txt);
+  background: #0d1116;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 9px;
+}
+
+.cmd-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.chip {
+  font-size: 11px;
+  color: var(--txt-2);
+  background: #0d1116;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.cmd-add h2 { font-size: 16px; margin: 0 0 8px; }
+.cmd-add p { margin: 0 0 14px; font-size: 13px; color: var(--muted); line-height: 1.8; }
+.cmd-add .code-block { margin: 0; font-size: 12px; }
+
+/* ============================================================
+   لوحة الإدارة
+   ============================================================ */
+
+.admin-scroll { overflow-x: auto; }
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  min-width: 720px;
+}
+
+.admin-table th {
+  text-align: right;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  vertical-align: middle;
+}
+
+.admin-table tr:last-child td { border-bottom: none; }
+.admin-table tr:hover td { background: rgba(255, 255, 255, 0.018); }
+
+.admin-name { display: block; color: var(--txt); }
+.admin-email { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.admin-linked { color: var(--ok); font-size: 11px; }
+.admin-ok { color: var(--ok); font-size: 12px; }
+.admin-no { color: var(--muted); font-size: 12px; }
+.admin-action { text-align: left; white-space: nowrap; }
+
+.admin-note {
+  margin: 16px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.8;
+}
+
+.session-seen { font-size: 10.5px; color: var(--muted); }
+
+@media (max-width: 900px) {
+  .cmd-legend { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .cmd-grid { grid-template-columns: minmax(0, 1fr); }
+}

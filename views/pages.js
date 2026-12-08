@@ -442,7 +442,189 @@ function statusLabel(status) {
   return `<span class="status status--${kind}"><i></i>${label}</span>`;
 }
 
-function dashboard({ user, sessions, plan }) {
+
+function esc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+function clockOf(ts) {
+  if (!ts) return '';
+  const d = new Date(Number(ts));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function seenLabel(session, liveRow) {
+  if (session.status === 'linked') {
+    return liveRow && liveRow.at ? `آخر نبضة ${clockOf(liveRow.at)}` : 'من غير نبضة';
+  }
+  if (session.status === 'pending') return 'الكود صالح دقيقتين';
+  return new Date(session.created_at).toISOString().slice(0, 10);
+}
+
+function liveBadge(status, liveRow, id) {
+  if (status === 'removed') return '<span class="status status--off"><i></i>مفصول</span>';
+  if (status === 'pending') return '<span class="status status--pending"><i></i>بانتظار الكود</span>';
+  const row = liveRow || { connected: false, reason: 'مفيش نبضة من البوت' };
+  if (row.connected) {
+    return `<span class="status status--live" data-live-id="${id}" data-live-status="${status}" title="آخر نبضة ${clockOf(row.at)}"><i></i>متصل الآن</span>`;
+  }
+  const why = row.reason ? esc(row.reason) : 'مفيش نبضة';
+  return `<span class="status status--off" data-live-id="${id}" data-live-status="${status}" title="${why}"><i></i>غير متصل</span>`;
+}
+
+function commandsPage({ groups, prefix }) {
+  const total = groups.reduce((n, g) => n + g.commands.length, 0);
+
+  const cards = groups.map((group) => `
+      <div class="cmd-group">
+        <div class="cmd-group-head">
+          <h2>${esc(group.category)}</h2>
+          <span class="cmd-count mono">${group.commands.length}</span>
+        </div>
+        <div class="cmd-grid">
+          ${group.commands.map((cmd) => `
+            <article class="cmd-card" data-reveal>
+              <div class="cmd-top">
+                <span class="cmd-name mono" dir="ltr">${esc(prefix)}${esc(cmd.name)}</span>
+                ${cmd.aliases.length ? `<div class="cmd-chips">${cmd.aliases.map((a) => `<span class="chip mono" dir="ltr">${esc(prefix)}${esc(a)}</span>`).join('')}</div>` : ''}
+              </div>
+              <p class="cmd-desc">${esc(cmd.description)}</p>
+              ${cmd.detail ? `<p class="cmd-detail">${esc(cmd.detail)}</p>` : ''}
+              <div class="cmd-usage">
+                <span class="cmd-label mono">الاستخدام</span>
+                <code class="mono" dir="ltr">${esc(cmd.usage)}</code>
+              </div>
+              ${cmd.examples.length ? `
+              <div class="cmd-examples">
+                <span class="cmd-label mono">أمثلة</span>
+                <div class="cmd-chips">${cmd.examples.map((ex) => `<span class="chip mono" dir="ltr">${esc(ex)}</span>`).join('')}</div>
+              </div>` : ''}
+            </article>`).join('')}
+        </div>
+      </div>`).join('');
+
+  return `
+<section class="page-head page-head--tight">
+  <div class="wrap">
+    <span class="eyebrow">الأوامر</span>
+    <h1>كل أوامر البوت.</h1>
+    <p class="lede">${total} أوامر، والقائمة دي بتتقرا من ملفات <span class="mono">bot/commands</span> نفسها اللي البوت بيشغّلها، فأي أمر جديد بيظهر هنا لوحده.</p>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="wrap">
+    <div class="panel cmd-legend" data-reveal>
+      <div class="cmd-legend-item">
+        <span class="cmd-label mono">البادئة</span>
+        <span class="cmd-legend-value mono" dir="ltr">${esc(prefix)}</span>
+        <p>كل أمر بيبدأ بالبادئة. تقدر تغيّرها من <span class="mono">BOT_PREFIX</span> في ملف <span class="mono">.env</span>.</p>
+      </div>
+      <div class="cmd-legend-item">
+        <span class="cmd-label mono">الشكل</span>
+        <span class="cmd-legend-value mono" dir="ltr">${esc(prefix)}command [args]</span>
+        <p>الأمر والبادئة مش حساسين لحالة الحروف، والأسماء العربية شغالة زي الإنجليزية.</p>
+      </div>
+      <div class="cmd-legend-item">
+        <span class="cmd-label mono">فين يشتغل</span>
+        <span class="cmd-legend-value">في أي محادثة</span>
+        <p>في الشات الخاص أو الجروب، طالما الرقم مربوط من المنصة والبوت شغال على السيرفر.</p>
+      </div>
+    </div>
+
+    ${cards}
+
+    <div class="panel cmd-add" data-reveal>
+      <h2>إزاي تضيف أمر جديد</h2>
+      <p>حط ملف في <span class="mono">bot/commands</span> فيه الاسم والوصف والدالة، والبوت وصفحة الأوامر هيشوفوه في أول تشغيل من غير أي تعديل تاني.</p>
+      <pre class="code-block" dir="ltr"><code>module.exports = {
+  name: 'hello',
+  aliases: ['هاي'],
+  category: 'أساسي',
+  description: 'بيرد بتحية',
+  detail: 'شرح أطول بيظهر في صفحة الأوامر',
+  usage: '.hello',
+  examples: ['.hello'],
+  async run({ reply }) {
+    reply('أهلًا 👋');
+  },
+};</code></pre>
+    </div>
+  </div>
+</section>`;
+}
+
+function adminPage({ me, users, counts }) {
+  const rows = users.map((u) => {
+    const unlimited = u.plan === 'unlimited';
+    const isMe = u.id === me.id;
+    return `<tr data-user-row="${u.id}">
+      <td>
+        <span class="admin-name">${esc(u.name)}${isMe ? ' <span class="tag mono">أنت</span>' : ''}</span>
+        <span class="admin-email mono" dir="ltr">${esc(u.email)}</span>
+      </td>
+      <td><span class="status ${unlimited ? 'status--live' : 'status--off'}"><i></i>${unlimited ? 'غير المحدودة' : 'المجانية'}</span></td>
+      <td class="mono">${u.session_count}${u.linked_count ? ` <span class="admin-linked">(${u.linked_count} متصل)</span>` : ''}</td>
+      <td>${u.email_verified ? '<span class="admin-ok">مفعّل</span>' : '<span class="admin-no">غير مفعّل</span>'}</td>
+      <td class="mono">${new Date(u.created_at).toISOString().slice(0, 10)}</td>
+      <td class="admin-action">
+        <button class="btn btn-xs ${unlimited ? 'btn-ghost danger' : 'btn-primary'}"
+                data-plan-user="${u.id}" data-plan="${unlimited ? 'free' : 'unlimited'}"
+                data-plan-label="${unlimited ? 'المجانية' : 'غير المحدودة'}">
+          ${unlimited ? 'رجّع للمجانية' : 'فعّل غير المحدودة'}
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  return `
+<section class="page-head page-head--tight">
+  <div class="wrap">
+    <span class="eyebrow">الإدارة</span>
+    <h1>لوحة الإدارة.</h1>
+    <p class="lede">حسابك بس اللي بيشوف الصفحة دي، والتحقق منها بيحصل على السيرفر قبل ما الصفحة تترسم أصلًا.</p>
+  </div>
+</section>
+
+<section class="section section--tight">
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat"><span class="stat-label mono">المستخدمون</span><span class="stat-value mono">${counts.users}</span></div>
+      <div class="stat"><span class="stat-label mono">الأرقام المربوطة</span><span class="stat-value mono">${counts.sessions}</span></div>
+      <div class="stat"><span class="stat-label mono">متصل الآن</span><span class="stat-value mono">${counts.linked}</span></div>
+      <div class="stat"><span class="stat-label mono">أدمن</span><span class="stat-value mono">${counts.admins}</span></div>
+    </div>
+
+    <div class="panel panel--list">
+      <div class="panel-head">
+        <h2>المستخدمون</h2>
+        <span class="tag mono">${users.length}</span>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>المستخدم</th>
+              <th>الخطة</th>
+              <th>الأرقام</th>
+              <th>البريد</th>
+              <th>تاريخ التسجيل</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+      <p class="admin-note">تفعيل الخطة بيفتح له أرقام غير محدودة على طول، والفصل بيرجّعه للمجانية برقم واحد. كل تغيير بيتسجل في <span class="mono">audit_log</span>.</p>
+    </div>
+  </div>
+</section>`;
+}
+
+function dashboard({ user, sessions, plan, live }) {
   const limit = plan.maxNumbers === Infinity ? '∞' : String(plan.maxNumbers);
   const used = sessions.filter((s) => s.status !== 'removed').length;
   const canAdd = used < plan.maxNumbers;
@@ -455,8 +637,8 @@ function dashboard({ user, sessions, plan }) {
             <span class="session-phone mono" dir="ltr">+${s.phone}</span>
           </div>
           <div class="session-meta">
-            ${statusLabel(s.status)}
-            <span class="session-date mono">${new Date(s.created_at).toISOString().slice(0, 10)}</span>
+            ${liveBadge(s.status, live && live[s.id], s.id)}
+            <span class="session-seen mono">${seenLabel(s, live && live[s.id])}</span>
           </div>
           <div class="session-actions">
             ${s.status === 'pending' ? '<a class="btn btn-ghost btn-xs" href="/pair">إعادة المحاولة</a>' : ''}
@@ -493,7 +675,7 @@ function dashboard({ user, sessions, plan }) {
       </div>
       <div class="stat">
         <span class="stat-label mono">متصل الآن</span>
-        <span class="stat-value mono">${sessions.filter((s) => s.status === 'linked').length}</span>
+        <span class="stat-value mono" id="live-count">${sessions.filter((s) => s.status === 'linked' && live && live[s.id] && live[s.id].connected).length}</span>
       </div>
       <div class="stat">
         <span class="stat-label mono">البريد</span>
@@ -596,4 +778,4 @@ function notFound() {
   </div></section>`;
 }
 
-module.exports = { home, plans, pair, dashboard, signup, login, verify, notFound };
+module.exports = { home, plans, pair, dashboard, commands: commandsPage, admin: adminPage, signup, login, verify, notFound };

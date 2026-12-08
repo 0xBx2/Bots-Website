@@ -3,6 +3,7 @@
 const NAV = [
   { href: '/', label: 'الرئيسية', key: 'home' },
   { href: '/plans', label: 'الخطط', key: 'plans' },
+  { href: '/commands', label: 'الأوامر', key: 'commands' },
   { href: '/dashboard', label: 'لوحة التحكم', key: 'dashboard' },
 ];
 
@@ -37,7 +38,8 @@ function header({ active, user }) {
   ).join('');
 
   const actions = user
-    ? `<a class="btn btn-primary btn-sm" href="/pair">ربط رقم</a>
+    ? `${user.isAdmin ? '<a class="btn btn-ghost btn-sm" href="/admin">الإدارة</a>' : ''}
+       <a class="btn btn-primary btn-sm" href="/pair">ربط رقم</a>
        <a class="account-chip" href="/dashboard" title="${user.name}">
          <span class="account-initial">${user.name.trim().charAt(0)}</span>
          <span class="account-name">${user.name.split(' ')[0]}</span>
@@ -77,6 +79,7 @@ function footer() {
       <h4 class="foot-title">المنصة</h4>
       <a href="/">الرئيسية</a>
       <a href="/plans">الخطط</a>
+      <a href="/commands">أوامر البوت</a>
       <a href="/dashboard">لوحة التحكم</a>
     </div>
     <div class="foot-col">
