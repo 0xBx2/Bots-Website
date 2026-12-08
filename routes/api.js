@@ -35,6 +35,11 @@ function escHtml(value) {
 function originFor(req) {
   const configured = String(process.env.BASE_URL || '').replace(/\/$/, '');
   if (configured && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(configured)) return configured;
+  // في الإنتاج مبنيناش الرابط من Host الطلب: الهيدر ده ممكن يتحط من المهاجم،
+  // والرابط اللي فيه التوكن يروح لدومينه.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('BASE_URL مش مضبوط على السيرفر — مينفعش أبني رابط التفعيل من Host الطلب');
+  }
   const proto = req.protocol || 'http';
   const host = req.get('host') || 'localhost';
   return `${proto}://${host}`;
@@ -58,6 +63,11 @@ module.exports = function apiRouter(ctx) {
       );
   }
   const { manager, baseUrl } = ctx;
+
+  /** في الإنتاج لازم SMTP مضبوط: من غيره الحساب بيتعمل ومفيش رابط بيوصل. */
+  function mailReady() {
+    return mailer.configured() || process.env.NODE_ENV !== 'production';
+  }
 
   async function sendVerification(user, req) {
     const link = `${originFor(req)}/verify?token=${user.verify_token}`;
@@ -99,6 +109,9 @@ module.exports = function apiRouter(ctx) {
     const ip = req.ip || 'unknown';
     const limit = ratelimit.hit(`signup:${ip}`, 8, 60 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    if (!mailReady()) {
+      return fail(res, 503, 'إرسال البريد مش مضبوط على السيرفر دلوقتي — كلّم صاحب الموقع', 'mail_config');
+    }
 
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
@@ -174,6 +187,9 @@ module.exports = function apiRouter(ctx) {
 
     const limit = ratelimit.hit(`resend:${row.id}`, 4, 30 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    if (!mailReady()) {
+      return fail(res, 503, 'إرسال البريد مش مضبوط على السيرفر دلوقتي — كلّم صاحب الموقع', 'mail_config');
+    }
 
     const verifyToken = token();
     db.users.setVerifyToken(row.id, verifyToken, Date.now() + VERIFY_TTL_MS);
@@ -227,14 +243,22 @@ module.exports = function apiRouter(ctx) {
     const label = String(req.body.label || 'رقم واتساب').trim().slice(0, 40) || 'رقم واتساب';
     const id = 's_' + crypto.randomBytes(8).toString('hex');
     // الفحص والإنشاء في معاملة واحدة: طلبين في نفس اللحظة ما يعدّوش حد الخطة
-    const session = db.sessions.createWithinLimit({
+    const created = db.sessions.createWithinLimit({
       id,
       userId: user.id,
       label,
       phone,
       max: plan.maxNumbers,
     });
-    if (!session) {
+    if (!created.ok) {
+      if (created.reason === 'duplicate') {
+        return fail(
+          res,
+          409,
+          'الرقم ده مربوط بالفعل على حسابك — افصل الجلسة القديمة الأول من لوحة التحكم',
+          'duplicate'
+        );
+      }
       return fail(
         res,
         403,
@@ -244,6 +268,7 @@ module.exports = function apiRouter(ctx) {
         'plan_limit'
       );
     }
+    const session = created.session;
 
     try {
       const result = await manager.requestPairing({ session, phone });
