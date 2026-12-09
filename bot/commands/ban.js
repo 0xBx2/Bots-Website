@@ -1,7 +1,15 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isBotAdmin, memberTag } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, accountJids, bareJid, findParticipant } = require('../lib/group');
 const settings = require('../lib/groupsettings');
+
+/** الهدف هو البوت نفسه أو صاحبه (حساب البوت)؟ بالرقم وبالـ LID */
+function isBotOrOwner(sock, participants, target) {
+  const mine = accountJids(sock);
+  if (mine.includes(bareJid(target))) return true;
+  const me = findParticipant(participants, mine);
+  return !!me && me === findParticipant(participants, target);
+}
 
 module.exports = {
   name: 'ban',
@@ -40,6 +48,10 @@ module.exports = {
       return;
     }
 
+    if (isBotOrOwner(sock, g.participants, target)) {
+      reply('مينفعش تعمل كده على البوت أو صاحبه.');
+      return;
+    }
     const tag = await memberTag(sock, g.participants, target);
     settings.ban(g.jid, userOf(target));
     await sock.sendMessage(

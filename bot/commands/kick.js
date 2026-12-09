@@ -1,6 +1,14 @@
 'use strict';
 
-const { groupGuard, targetOf, memberTag } = require('../lib/group');
+const { groupGuard, targetOf, memberTag, accountJids, bareJid, findParticipant } = require('../lib/group');
+
+/** الهدف هو البوت نفسه أو صاحبه (حساب البوت)؟ بالرقم وبالـ LID */
+function isBotOrOwner(sock, participants, target) {
+  const mine = accountJids(sock);
+  if (mine.includes(bareJid(target))) return true;
+  const me = findParticipant(participants, mine);
+  return !!me && me === findParticipant(participants, target);
+}
 
 module.exports = {
   name: 'kick',
@@ -15,6 +23,7 @@ module.exports = {
     if (!g) return;
     const target = targetOf(msg, args);
     if (!target) return reply('اعمل منشن للعضو أو رد على رسالته أو اكتب رقمه.');
+    if (isBotOrOwner(sock, g.participants, target)) return reply('مينفعش تعمل كده على البوت أو صاحبه.');
     try {
       await sock.groupParticipantsUpdate(g.jid, [target], 'remove');
       const tag = await memberTag(sock, g.participants, target);
