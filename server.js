@@ -22,6 +22,24 @@ initDb(process.env.DB_FILE || path.join(__dirname, 'data', 'haydra.db'));
 
 const db = require('./lib/db');
 
+// سر الجلسات بيتحل قبل أي طلب: لو SESSION_SECRET مش متظبط (أو قصير) بيتولّد سر
+// عشوائي ويتحفظ في ملف 0600 برة الريبو، واللوج بيقول مكانه. مفيش سر ثابت في الكود.
+auth.ensureSecret();
+
+// تحذير واضح في وضع مش production: الحاجات اللي بتبقى مفتوحة في الوضع ده.
+if (process.env.NODE_ENV !== 'production') {
+  console.warn('');
+  console.warn(`  تحذير: NODE_ENV = ${process.env.NODE_ENV || 'مش متظبط'} (مش production) — الوضع ده مفتوح:`);
+  console.warn('    - كوكي الجلسة من غير Secure، فبيسافر على HTTP مكشوف');
+  if (String(process.env.DEMO_LOGIN || '') === '1') {
+    console.warn('    - DEMO_LOGIN=1: أي زائر بيدخل /pair و/dashboard بحساب العرض من غير كلمة سر');
+  }
+  console.warn('    - رابط التفعيل بيرجع في رد التسجيل (devLink) بدل ما يتبعت بريد بس');
+  console.warn('    - scripts/seed.js مسموح، وبيعمل حساب بكلمة سر معروفة');
+  console.warn('  للإنتاج: NODE_ENV=production و SESSION_SECRET قوي في .env');
+  console.warn('');
+}
+
 const manager = new WhatsAppManager({
   dir: process.env.SESSIONS_DIR || path.join(__dirname, 'sessions'),
   mock: MOCK,
