@@ -41,7 +41,9 @@ module.exports = {
       return;
     }
 
-    const afk = { ...(now.afk || {}), [me]: sub || 'مش موجود دلوقتي' };
+    // السبب بيتبعت مع كل منشن، فبنسيبه قصير — الطويل بيتقصّر بدل ما يتبعت كله
+    const reason = String(sub || 'مش موجود دلوقتي').slice(0, 120);
+    const afk = { ...(now.afk || {}), [me]: reason };
     prefs.patch(sid, { afk });
     reply(`تمام — أي حد يمنشنك هقولّه: ${afk[me]}`);
   },

@@ -94,6 +94,17 @@ function installEngine() {
               try {
                 fs.chmodSync(tmp, 0o755);
                 fs.renameSync(tmp, dest);
+                // نتأكد إن اللي نزّلناه فعلًا بيشتغل قبل ما نعتمده — ملف ناقص
+                // أو صفحة خطأ محفوظة كملف ما تبقاش هي الأداة
+                const probe = spawnSync(dest, ['--version'], { timeout: 10000, stdio: 'ignore' });
+                if (!probe || probe.status !== 0) {
+                  try {
+                    fs.unlinkSync(dest);
+                  } catch {
+                    /* مش موجود */
+                  }
+                  return finish(null);
+                }
                 return finish(dest);
               } catch {
                 return finish(null);
@@ -244,4 +255,4 @@ async function downloadVideo(url) {
   }
 }
 
-module.exports = { downloadVideo, findEngine, enginePath, MAX_BYTES, MAX_SECONDS };
+module.exports = { downloadVideo, findEngine, installEngine, enginePath, MAX_BYTES, MAX_SECONDS };
