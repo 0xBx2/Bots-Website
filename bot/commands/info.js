@@ -10,7 +10,7 @@ module.exports = {
   examples: ['.info'],
   async run({ reply }) {
     reply(
-      ['*حَيدرة* — منصة تربط رقم واتساب بالبوت بكود اقتران.', '', 'المنصه : ```https://haydraxbot.duckdns.org/```', 'المكتبة: haydraxbaileys'].join('\n')
+      ['*Haydra x Bot*', '', 'المنصه : ```https://haydraxbot.duckdns.org/```', 'المكتبة: haydraxbaileys'].join('\n')
     );
   },
 };
