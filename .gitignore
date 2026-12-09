@@ -4,3 +4,5 @@ sessions/
 .env
 *.log
 .DS_Store
+data/cookies.txt
+cookies.txt

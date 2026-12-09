@@ -167,11 +167,35 @@ const BLOCKED_RE = /sign in|not a bot|confirm you.?re not|429|too many requests|
 const ALT_CLIENTS = ['ios', 'tv', 'web_safari'];
 const clientArgs = (client) => (client ? ['--extractor-args', `youtube:player_client=${client}`] : []);
 
+/**
+ * كوكيز اختيارية: لو في data/cookies.txt بنديها لـ yt-dlp (كنسخة مؤقتة عشان
+ * الأداة بتعيد كتابة الملف). محتوى الملف مش بيتطبع في أي لوج.
+ */
+function cookiesFile() {
+  return path.join(dataDir(), 'cookies.txt');
+}
+
+function prepareCookies() {
+  try {
+    const src = cookiesFile();
+    if (!fs.statSync(src).isFile()) return null;
+    const tmp = path.join(require('os').tmpdir(), `haydra-ck-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+    fs.copyFileSync(src, tmp);
+    fs.chmodSync(tmp, 0o600);
+    return tmp;
+  } catch {
+    return null;
+  }
+}
+
 function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
-  return new Promise((resolve) => {
+  const ck = prepareCookies();
+  const dropCookies = () => { if (ck) { try { fs.unlinkSync(ck); } catch { /* اتمسح */ } } };
+  return new Promise((resolve0) => {
+    const resolve = (value) => { dropCookies(); resolve0(value); };
     let child;
     try {
-      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (err) {
       return resolve({ ok: false, stdout: Buffer.alloc(0), stderr: String(err.message) });
     }
