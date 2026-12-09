@@ -58,6 +58,7 @@ const ABOUT = {
   viewonce: 'View-once saving',
   groups: 'Joined groups',
   info: 'About the bot',
+  'ربط': 'Link your number',
   play: 'Download a song',
   server: 'Server status',
   stat: 'Bot statistics',
