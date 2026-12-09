@@ -20,11 +20,16 @@ function planCard(plan, { compact = false, user = null, wa = '' } = {}) {
   // لينك واتساب برقم صاحب المنصة والرسالة متشفّرة — مفيش أي طلب للسيرفر
   const waLink = `https://wa.me/${wa}?text=${encodeURIComponent(PLAN_WA_MSG)}`;
 
+  // اللي مشترك بالفعل (مدفوعة أو غير محدودة) مش محتاج لينك واتساب ولا تسجيل
+  const subscribed = isPaid && !!user && (user.plan === 'paid' || user.plan === 'unlimited');
+
   // الزرار بيفرق لو إنت داخل: مفيش تسجيل تاني ولا رجوع لصفحة الدخول
   const cta = compact
     ? `<a class="btn ${isPaid ? 'btn-ghost' : 'btn-primary'} btn-block" href="/plans">${isPaid ? 'تفاصيل الخطة' : 'ابدأ الآن'}</a>`
     : isPaid
-      ? `<a class="btn btn-ghost btn-block" href="${waLink}" target="_blank" rel="noopener">اشترك على واتساب</a>`
+      ? subscribed
+        ? `<button class="btn btn-ghost btn-block" type="button" disabled>مشترك</button>`
+        : `<a class="btn btn-ghost btn-block" href="${waLink}" target="_blank" rel="noopener">اشترك على واتساب</a>`
       : user
         ? `<a class="btn btn-primary btn-block" href="/pair">اربط رقمك</a>`
         : `<a class="btn btn-primary btn-block" href="/signup">ابدأ مجانًا</a>`;
