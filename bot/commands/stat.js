@@ -2,6 +2,22 @@
 
 const { getDb } = require('../../lib/db');
 const { uptime, size } = require('../lib/format');
+const { botJid } = require('../lib/group');
+
+/** بيبعت الكارت لصاحب الرقم في الخاص بدل الشات اللي كتب فيه */
+async function sendToOwner(sock, reply, text) {
+  const target = botJid(sock);
+  if (!target) {
+    reply('مش عارف أبعتلك في الخاص — اكتب الأمر من شات «الرسائل لنفسك».');
+    return;
+  }
+  try {
+    await sock.sendMessage(target, { text });
+    reply('بعتهالك في الخاص (رسائل لنفسك).');
+  } catch {
+    reply('مش قادر أبعتلك في الخاص — جرّب من شات «الرسائل لنفسك».');
+  }
+}
 
 /** عدد من قاعدة البيانات — لو الاستعلام فشل بنرجّع 0 بدل ما الأمر يقع */
 function count(db, sql) {
@@ -44,7 +60,9 @@ module.exports = {
       // قاعدة البيانات مش جاهزة — بنسيب الأرقام صفر
     }
 
-    reply(
+    await sendToOwner(
+      sock,
+      reply,
       [
         '*إحصائيات*',
         '',

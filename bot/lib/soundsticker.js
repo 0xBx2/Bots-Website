@@ -379,7 +379,10 @@ function installHooks(proto) {
  */
 const RAW_PER_CHAT = 20; // أقصى عدد استيكرات محفوظة في الشات الواحد
 const RAW_MAX_CHATS = 200; // أقصى عدد شاتات محفوظة في الملف
-const RAW_FILE = path.join(__dirname, '..', '..', 'data', 'sound-stickers.json');
+// سقوف الحجم: الاستيكر الواحد، والمجموع كله على الديسك
+const RAW_MAX_ITEM_BYTES = Number(process.env.SOUND_STICKER_ITEM_MB || 2) * 1024 * 1024;
+const RAW_MAX_TOTAL_BYTES = Number(process.env.SOUND_STICKER_MAX_MB || 32) * 1024 * 1024;
+const RAW_FILE = process.env.SOUND_STICKER_FILE || path.join(__dirname, '..', '..', 'data', 'sound-stickers.json');
 
 /**
  * البايتات بتتحفظ مربوطة بـ (الجلسة + الشات + رقم الرسالة). مفيش أي مفتاح عام:
@@ -387,6 +390,7 @@ const RAW_FILE = path.join(__dirname, '..', '..', 'data', 'sound-stickers.json')
  */
 const rawStore = new Map(); // "session|chat" → Map(رقم الرسالة → بايتات)
 let rawLoaded = false;
+let rawBytes = 0; // مجموع البايتات المحفوظة — عشان السقف
 
 /** مفتاح التخزين من النطاق — من غير نطاق كامل بيرجّع null (مش بنحفظ ولا بنقرا) */
 function scopeKey(scope) {
@@ -409,34 +413,81 @@ function scopeOf(ctx) {
 function loadRawStore() {
   if (rawLoaded) return;
   rawLoaded = true;
+  let text = '';
   try {
-    const saved = JSON.parse(fs.readFileSync(RAW_FILE, 'utf8'));
-    // الشكل القديم كان مصفوفة عامة (من غير جلسة ولا شات) — مش بنستخدمه
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
-    for (const [key, list] of Object.entries(saved)) {
-      if (!key.includes('|') || !Array.isArray(list)) continue;
-      const map = new Map();
+    text = fs.readFileSync(RAW_FILE, 'utf8');
+  } catch {
+    return; // لسه مفيش ملف
+  }
+
+  const add = (key, id, b64) => {
+    if (!key || !id || typeof b64 !== 'string' || !key.includes('|')) return;
+    let map = rawStore.get(key);
+    if (!map) {
+      map = new Map();
+      rawStore.set(key, map);
+    }
+    const buf = Buffer.from(b64, 'base64');
+    if (map.has(id)) rawBytes -= map.get(id).length;
+    map.set(id, buf);
+    rawBytes += buf.length;
+  };
+
+  // الشكل الجديد: سطر لكل استيكر. الشكل القديم: كائن JSON واحد — بنقراه كمان.
+  let legacy = null;
+  try {
+    legacy = JSON.parse(text);
+  } catch {
+    legacy = null;
+  }
+
+  if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+    for (const [key, list] of Object.entries(legacy)) {
+      if (!Array.isArray(list)) continue;
       for (const item of list) {
         if (!Array.isArray(item)) continue;
-        const [id, b64] = item;
-        if (id && typeof b64 === 'string') map.set(id, Buffer.from(b64, 'base64'));
+        add(key, item[0], item[1]);
       }
-      if (map.size) rawStore.set(key, map);
     }
-  } catch {
-    /* لسه مفيش ملف */
+    // الملف القديم كان كائن JSON واحد — بنحوّله لسطر لكل استيكر مرة واحدة،
+    // وإلا أول إضافة جديدة كانت هتخلي الملف مش JSON سليم والقديم يضيع
+    rewriteRawStore();
+    return;
+  }
+
+  for (const line of text.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const item = JSON.parse(trimmed);
+      if (Array.isArray(item) && item.length >= 3) add(item[0], item[1], item[2]);
+    } catch {
+      /* سطر مقطوع — بنعديه */
+    }
   }
 }
 
-function saveRawStore() {
+/** كتابة الملف كله — بتتنادى وقت التقليم بس، مش مع كل استيكر */
+function rewriteRawStore() {
   try {
     fs.mkdirSync(path.dirname(RAW_FILE), { recursive: true });
-    const data = {};
+    const lines = [];
     for (const [key, map] of rawStore) {
-      if (!map.size) continue;
-      data[key] = [...map].map(([id, buf]) => [id, buf.toString('base64')]);
+      for (const [id, buf] of map) lines.push(JSON.stringify([key, id, buf.toString('base64')]));
     }
-    fs.writeFileSync(RAW_FILE, JSON.stringify(data));
+    const tmp = `${RAW_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, lines.length ? lines.join('\n') + '\n' : '');
+    fs.renameSync(tmp, RAW_FILE);
+  } catch {
+    /* مش مشكلة — بيفضل في الذاكرة */
+  }
+}
+
+/** استيكر واحد بس بيتضاف في آخر الملف — من غير ما نعيد كتابة الباقي */
+function appendRaw(key, id, buf) {
+  try {
+    fs.mkdirSync(path.dirname(RAW_FILE), { recursive: true });
+    fs.appendFileSync(RAW_FILE, JSON.stringify([key, id, buf.toString('base64')]) + '\n');
   } catch {
     /* مش مشكلة — بيفضل في الذاكرة */
   }
@@ -470,16 +521,45 @@ function rememberIncoming(msg, scope) {
   if (!id || !raw || !raw.length) return false;
   if (!raw.includes(SOUND_TAG)) return false;
   if (!scanField(raw, 134)) return false;
+  // استيكر أكبر من السقف مش بنحفظه — البايتات بتتحفظ base64 فبتكبر على الديسك
+  if (raw.length > RAW_MAX_ITEM_BYTES) return false;
+
+  const bytes = Buffer.from(raw);
   let map = rawStore.get(key);
   if (!map) {
     map = new Map();
     rawStore.set(key, map);
   }
+  if (map.has(id)) rawBytes -= map.get(id).length;
   map.delete(id);
-  map.set(id, Buffer.from(raw));
-  while (map.size > RAW_PER_CHAT) map.delete(map.keys().next().value);
-  while (rawStore.size > RAW_MAX_CHATS) rawStore.delete(rawStore.keys().next().value);
-  saveRawStore();
+  map.set(id, bytes);
+  rawBytes += bytes.length;
+
+  let pruned = false;
+  while (map.size > RAW_PER_CHAT) {
+    const oldest = map.keys().next().value;
+    rawBytes -= map.get(oldest).length;
+    map.delete(oldest);
+    pruned = true;
+  }
+  while (rawStore.size > RAW_MAX_CHATS) {
+    const oldestKey = rawStore.keys().next().value;
+    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
+    rawStore.delete(oldestKey);
+    pruned = true;
+  }
+  while (rawBytes > RAW_MAX_TOTAL_BYTES && rawStore.size > 1) {
+    const oldestKey = rawStore.keys().next().value;
+    if (oldestKey === key) break;
+    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
+    rawStore.delete(oldestKey);
+    pruned = true;
+  }
+  if (rawBytes < 0) rawBytes = 0;
+
+  // في الحالة العادية بنضيف سطر واحد بس؛ إعادة كتابة الملف بتحصل وقت التقليم فقط
+  if (pruned) rewriteRawStore();
+  else appendRaw(key, id, bytes);
   return true;
 }
 
@@ -618,6 +698,11 @@ module.exports = {
   rememberIncoming,
   recallRaw,
   recallRawNewest,
+  RAW_PER_CHAT,
+  RAW_MAX_CHATS,
+  RAW_MAX_ITEM_BYTES,
+  RAW_MAX_TOTAL_BYTES,
+  RAW_FILE,
   scopeOf,
   scopeKey,
   rawOf,

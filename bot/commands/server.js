@@ -2,6 +2,22 @@
 
 const os = require('os');
 const { uptime, size } = require('../lib/format');
+const { botJid } = require('../lib/group');
+
+/** بيبعت الكارت لصاحب الرقم في الخاص بدل الشات اللي كتب فيه */
+async function sendToOwner(sock, reply, text) {
+  const target = botJid(sock);
+  if (!target) {
+    reply('مش عارف أبعتلك في الخاص — اكتب الأمر من شات «الرسائل لنفسك».');
+    return;
+  }
+  try {
+    await sock.sendMessage(target, { text });
+    reply('بعتهالك في الخاص (رسائل لنفسك).');
+  } catch {
+    reply('مش قادر أبعتلك في الخاص — جرّب من شات «الرسائل لنفسك».');
+  }
+}
 
 module.exports = {
   name: 'server',
@@ -13,12 +29,14 @@ module.exports = {
     'مفيش أي استعلام خارجي عن الـ IP أو الموقع، عشان بيانات السيرفر ما تخرجش بره.',
   usage: '.server',
   examples: ['.server'],
-  async run({ reply, fromSelf }) {
+  async run({ sock, reply, fromSelf }) {
     if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
 
     const cpus = os.cpus() || [];
     const model = cpus[0] && cpus[0].model ? String(cpus[0].model).trim() : 'مش معروف';
-    reply(
+    await sendToOwner(
+      sock,
+      reply,
       [
         '*السيرفر*',
         '',

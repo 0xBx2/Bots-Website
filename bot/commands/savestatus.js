@@ -38,7 +38,7 @@ module.exports = {
     if (!action) return reply(report());
     if (ON.includes(action)) {
       status.update({ saveOn: true });
-      return reply('تمام , هحفظ الميديا اللي ف الاستوريهات ');
+      return reply('تمام — هحفظ ميديا الحالات اللي هشوفها في data/status، وهبعتلك نسخة منها هنا.');
     }
     if (OFF.includes(action)) {
       status.update({ saveOn: false });

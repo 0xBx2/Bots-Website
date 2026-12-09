@@ -12,6 +12,8 @@ const { unwrapContent } = require('../../lib/view-once');
 const SIDE = 512; // مقاس الاستيكر اللي واتساب بيقبله
 const MAX_INPUT = 12 * 1024 * 1024; // أقصى صورة ندخلها
 const MAX_STICKER = 900 * 1024; // سقف آمن تحت حد واتساب (١ ميجا)
+// أقصى حجم ميديا بننزّلها من رسالة عشان نحولها — حماية للذاكرة
+const MAX_DOWNLOAD = Number(process.env.MEDIA_DOWNLOAD_MAX_MB || 64) * 1024 * 1024;
 
 // مكتبة الصور بتتحمّل وقت الحاجة، عشان لو مش مسطبة البوت يفضل شغال
 let sharpLib;
@@ -97,6 +99,12 @@ async function downloadQuoted(sock, msg, quoted) {
   return download({ key, message: quoted.info.quotedMessage }, 'buffer', {}, {
     reuploadRequest: sock.updateMediaMessage,
     logger,
+  }).then((buffer) => {
+    // ميديا أكبر من السقف مش بنكمل بيها — بدل ما الذاكرة تتقل
+    if (buffer && buffer.length > MAX_DOWNLOAD) {
+      throw new Error('الميديا أكبر من الحد المسموح');
+    }
+    return buffer;
   });
 }
 

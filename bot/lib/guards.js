@@ -28,6 +28,13 @@ const NOTICE_EVERY = 30 * 60 * 1000; // تحذير «مش أدمن» مرة كل
 const recent = new Map(); // jid → [{ key, message, at }]
 const metaCache = new Map(); // jid → { meta, at }
 const noticeAt = new Map(); // jid → وقت آخر تحذير
+// سقف عدد الجروبات المتابوعة في كل ماب — البوت ممكن يبقى في جروبات كتير
+const MAX_GROUPS_TRACKED = 300;
+
+/** بيشيل الأقدم لو الماب عدّت السقف */
+function trim(map) {
+  while (map.size > MAX_GROUPS_TRACKED) map.delete(map.keys().next().value);
+}
 
 /** الرسالة من غير أي غلاف (مشاهدة مرة واحدة / مؤقتة) */
 function unwrap(message) {
@@ -91,6 +98,7 @@ async function groupMeta(sock, jid) {
   if (hit && Date.now() - hit.at < META_TTL) return hit.meta;
   const meta = await sock.groupMetadata(jid);
   metaCache.set(jid, { meta, at: Date.now() });
+  trim(metaCache);
   return meta;
 }
 
@@ -101,6 +109,7 @@ function remember(jid, msg) {
   const now = Date.now();
   const fresh = list.filter((item) => now - item.at < RECENT_TTL).slice(-RECENT_MAX);
   recent.set(jid, fresh);
+  trim(recent);
 }
 
 function recall(jid, id) {
@@ -126,6 +135,7 @@ async function noticeNotAdmin(sock, jid, label) {
   const last = noticeAt.get(jid) || 0;
   if (Date.now() - last < NOTICE_EVERY) return;
   noticeAt.set(jid, Date.now());
+  trim(noticeAt);
   try {
     await sock.sendMessage(jid, { text: `محتاج أكون أدمن عشان ${label}.` });
   } catch (err) {

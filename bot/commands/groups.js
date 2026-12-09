@@ -1,4 +1,19 @@
-'use strict';
+const { botJid } = require('../lib/group');
+
+/** بيبعت القايمة لصاحب الرقم في الخاص بدل الشات اللي كتب فيه */
+async function sendToOwner(sock, reply, text) {
+  const target = botJid(sock);
+  if (!target) {
+    reply('مش عارف أبعتلك في الخاص — اكتب الأمر من شات «الرسائل لنفسك».');
+    return;
+  }
+  try {
+    await sock.sendMessage(target, { text });
+    reply('بعتهالك في الخاص (رسائل لنفسك).');
+  } catch {
+    reply('مش قادر أبعتلك في الخاص — جرّب من شات «الرسائل لنفسك».');
+  }
+}
 
 module.exports = {
   name: 'groups',
@@ -37,6 +52,6 @@ module.exports = {
       lines.push(`   ${g.id.split('@')[0]} · ${g.members} عضو`);
     });
     if (list.length > show.length) lines.push('', `وفيه ${list.length - show.length} كمان مش مكتوبين هنا.`);
-    reply(lines.join('\n'));
+    await sendToOwner(sock, reply, lines.join('\n'));
   },
 };

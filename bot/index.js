@@ -26,6 +26,7 @@ const usage = require('./lib/usage');
 const prefs = require('./lib/prefs');
 const topmembers = require('./lib/topmembers');
 const soundSticker = require('./lib/soundsticker');
+const heavy = require('./lib/heavy');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -182,6 +183,18 @@ function createSeenStore(file) {
  * حد أمان للرسايل اللي بتيجي من نفس الحساب: لو الإرسال رجع من غير id
  * (أو حصل أي لف غريب) البوت ما يفضلش يرد على نفسه بلا نهاية.
  */
+/**
+ * ماب إشعارات مؤقتة بسقف: بنمسح اللي وقته خلص، ولو لسه كتير بنشيل الأقدم،
+ * عشان الماب ما تفضلش تكبر مع كل رقم جديد يبعت.
+ */
+function rememberNotice(map, key, ttl, max = 2000) {
+  const now = Date.now();
+  map.set(key, now);
+  if (map.size <= max) return;
+  for (const [k, at] of map) if (now - at >= ttl) map.delete(k);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
 function makeSelfBudget(limit = 8, windowMs = 60 * 1000) {
   let hits = [];
   let warnedAt = 0;
@@ -533,7 +546,7 @@ async function start() {
             const key = `pm:${session.id}:${bareJid(msg.key.participant || jid)}`;
             const last = pmNotified.get(key) || 0;
             if (Date.now() - last > 12 * 60 * 60 * 1000) {
-              pmNotified.set(key, Date.now());
+              rememberNotice(pmNotified, key, 12 * 60 * 60 * 1000);
               await sock
                 .sendMessage(jid, { text: 'البوت مش بيرد في الخاص — ابعته في جروب أو كلّم صاحب الرقم.' })
                 .catch(() => null);
@@ -552,7 +565,7 @@ async function start() {
             if (hit && !fromSelf) {
               const key = `afk:${session.id}:${hit}:${jid}`;
               if (Date.now() - (afkNotified.get(key) || 0) > 10 * 60 * 1000) {
-                afkNotified.set(key, Date.now());
+                rememberNotice(afkNotified, key, 10 * 60 * 1000);
                 await sock
                   .sendMessage(jid, { text: `@${bareJid(hit).split('@')[0]} ${afkMap[hit]}`, mentions: [hit] })
                   .catch(() => null);
@@ -634,6 +647,10 @@ async function start() {
               });
           };
 
+          // مفتاح الحد اليومي والتهدئة: الجلسة + اللي بيبعت — مش الجلسة لوحدها،
+          // عشان واحد في الجروب ما يستهلكش حد التنزيل بتاع صاحب الرقم
+          const userKey = `${session.id}|${senderNow || jid}`;
+          let slot = null;
           try {
             // بوابة الخطة: بتتقرأ وقت الأمر نفسه، فتغييرها من /admin بيسري على
             // الأمر اللي بعده على طول — من غير restart ولا إعادة اتصال.
@@ -645,20 +662,33 @@ async function start() {
               continue;
             }
 
-            // حد الاستخدام اليومي (التنزيلات مثلًا) — بيتقرأ من الخطة نفسها
+            // حد الاستخدام اليومي (التنزيلات مثلًا) — بيتقرأ من الخطة نفسها، لكل مستخدم
             if (command.quota) {
               const cap = limitForName(planOf(session.id), command.quota);
-              const q = usage.check(session.id, command.quota, cap);
+              const q = usage.check(userKey, command.quota, cap);
               if (!q.allowed) {
                 reply(`خلصت حد التنزيل بتاع النهارده (${q.limit}) — بيرجع تاني بكرة، أو رقّي الخطة من الموقع.`);
                 continue;
               }
-              usage.bump(session.id, command.quota);
+              usage.bump(userKey, command.quota);
             }
+
+            // الأوامر التقيلة (ffmpeg/sharp/تنزيل): تهدئة لكل مرسل وسقف للتشغيل المتوازي
+            if (heavy.isHeavy(command.name)) {
+              const got = heavy.acquire(command.name, userKey);
+              if (!got.ok) {
+                reply(heavy.refusal(got));
+                continue;
+              }
+              slot = got;
+            }
+
             await command.run({ sock, msg, args, text, reply, commands, prefix: activePrefix, startedAt, dir, session, fromSelf });
           } catch (err) {
             console.error('  خطأ في الأمر:', command.name, err.message);
             reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');
+          } finally {
+            if (slot) slot.release();
           }
         }
       });
