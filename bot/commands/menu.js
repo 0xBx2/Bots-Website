@@ -63,6 +63,7 @@ const ABOUT = {
   stat: 'Bot statistics',
   video: 'Download a video',
   mp4: 'Video by name',
+  soundtik: 'TikTok audio only',
   mp3: 'Song by name',
   owner: 'Developer contact',
   autostatus: 'Auto status view',
