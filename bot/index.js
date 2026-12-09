@@ -15,6 +15,7 @@ const path = require('path');
 const { initDb, getDb } = require('../lib/db');
 const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
 const status = require('../lib/session-status');
+const { resolveBrowser } = require('../lib/browser-identity');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -124,12 +125,16 @@ async function start() {
   }
 
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion, Browsers } = baileys;
 
   if (typeof makeWASocket !== 'function' || typeof useMultiFileAuthState !== 'function') {
     console.error('  haydraxbaileys مش مصدّرة makeWASocket/useMultiFileAuthState — الإصدار غلط');
     process.exit(1);
   }
+
+  // هوية الجهاز بقت لكل جلسة لوحدها ومحفوظة جوه مجلد الجلسة
+  // (lib/browser-identity.js)، فالرقم المربوط بيفضل بيقدّم نفس الجهاز اللي
+  // اتسجل بيه، والرقم الجديد بياخد افتراضي المكتبة.
 
   // إصدار واتساب ويب لازم يتجاب من واتساب: إصدار المكتبة الافتراضي قديم
   // وواتساب بيرفض الاتصال بيه. بنجيبه مرة وبنعيد الجلب كل 6 ساعات.
@@ -223,8 +228,8 @@ async function start() {
         auth: state,
         version,
         printQRInTerminal: false,
-        // واتساب بيرفض اسم نظام تشغيل مش معروف وقت الاقتران — خليها حقيقية
-        browser: ['Ubuntu', 'Chrome', '22.04.4'],
+        // نفس الهوية المحفوظة للجلسة — زي اللي الموقع قدّمها وقت الاقتران
+        browser: resolveBrowser({ dir, Browsers, onWarn: (msg) => console.warn('  ⚠', msg) }),
       });
 
       entry.sock = sock;

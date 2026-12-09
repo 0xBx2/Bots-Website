@@ -19,13 +19,16 @@ require('dotenv').config();
 const path = require('path');
 const { initDb } = require('../lib/db');
 const { listLinked, sessionDir } = require('../lib/session-store');
+const { resolveBrowser } = require('../lib/browser-identity');
 
 initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
 
 async function main() {
   const baileys = await import('haydraxbaileys');
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion, Browsers } = baileys;
+
+  // هوية الجهاز لكل جلسة من الملف المحفوظ في مجلدها (نفس اللي الموقع بيستخدمه)
 
   // إصدار واتساب ويب: لو سبناه للمكتبة بتستخدم إصدار قديم وواتساب بيرفض الاتصال
   let version;
@@ -42,8 +45,14 @@ async function main() {
   }
 
   for (const session of sessions) {
-    const { state, saveCreds } = await useMultiFileAuthState(sessionDir(session.id));
-    const sock = makeWASocket({ auth: state, version, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '22.04.4'] });
+    const dir = sessionDir(session.id);
+    const { state, saveCreds } = await useMultiFileAuthState(dir);
+    const sock = makeWASocket({
+      auth: state,
+      version,
+      printQRInTerminal: false,
+      browser: resolveBrowser({ dir, Browsers, onWarn: (msg) => console.warn(msg) }),
+    });
 
     sock.ev.on('creds.update', saveCreds);
 
