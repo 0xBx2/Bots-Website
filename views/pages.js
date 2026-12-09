@@ -198,15 +198,15 @@ function home({ user }) {
 }
 
 /**
- * بلوك الدفع اليدوي في صفحة الخطط: رقم فودافون كاش، والسعر لو متظبط،
- * وزرار واتساب يبعت عليه صورة التحويل. لو الرقم مش متظبط بنرجع لملاحظة الإدارة اليدوية.
+ * بلوك الدفع اليدوي في صفحة الخطط: السعر لو متظبط، وزرار واتساب واحد.
+ * مفيش أي رقم دفع بيظهر في الصفحة — البيانات بتتبعت في الشات.
+ * لو رقم الواتساب مش متظبط بنرجع لملاحظة الإدارة اليدوية.
  */
 function payBox(pay) {
-  const number = pay && pay.vodafone ? pay.vodafone : '';
   const notice = `<div class="wrap">
     <p class="notice">الدفع الإلكتروني غير مفعّل بعد. تفعيل الخطة غير المحدودة يتم يدويًا من إدارة المنصة، وأي حساب جديد يبدأ على الخطة المجانية.</p>
   </div>`;
-  if (!number) return notice;
+  if (!pay || !pay.whatsapp) return notice;
 
   const price = pay.price
     ? `<div class="pay-row">
@@ -215,21 +215,14 @@ function payBox(pay) {
         <span class="pay-cur">ج.م</span>
       </div>`
     : '';
-  const button = pay.whatsapp
-    ? `<a class="btn btn-primary btn-block" href="https://wa.me/${pay.whatsapp}" target="_blank" rel="noopener">ابعت صورة التحويل على واتساب</a>`
-    : '';
 
   return `<div class="wrap">
     <div class="panel panel--form pay-box" data-reveal>
       <span class="eyebrow">الدفع اليدوي</span>
       <h2 class="pay-title">تفعيل الخطة المدفوعة</h2>
-      <div class="pay-row">
-        <span class="pay-label">فودافون كاش</span>
-        <span class="pay-value pay-number mono" dir="ltr">${number}</span>
-      </div>
       ${price}
-      <p class="pay-line">حوّل المبلغ على رقم فودافون كاش اللي فوق، وبعدها ابعت صورة التحويل على واتساب، وهنفعّل الخطة على حسابك.</p>
-      ${button}
+      <p class="pay-line">كلّمنا على واتساب وهنبعتلك بيانات الدفع، وأول ما تحوّل بنفعّل الخطة على حسابك.</p>
+      <a class="btn btn-primary btn-block" href="https://wa.me/${pay.whatsapp}" target="_blank" rel="noopener">كلّمنا على واتساب</a>
     </div>
   </div>`;
 }

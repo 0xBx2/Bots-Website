@@ -21,12 +21,11 @@ function waDigits(value) {
 }
 
 /**
- * الدفع اليدوي (فودافون كاش + واتساب): كله من .env عشان يتغير من غير كود.
- * السعر بيتشال لو مش رقم، ولو رقم فودافون كاش مش متظبط البلوك كله مش بيظهر.
+ * الدفع اليدوي: رقم واتساب صاحب المنصة والسعر، الاتنين من .env عشان يتغيروا من غير كود.
+ * السعر بيتشال لو مش رقم، ولو رقم الواتساب مش متظبط البلوك كله مش بيظهر.
  */
 const PAY = {
-  vodafone: String(process.env.PAY_VODAFONE_CASH || '').trim(),
-  whatsapp: waDigits(process.env.PAY_WHATSAPP) || waDigits(process.env.PAY_VODAFONE_CASH),
+  whatsapp: waDigits(process.env.PAY_WHATSAPP),
   price: /^\d+([.,]\d+)?$/.test(String(process.env.PAY_PRICE || '').trim())
     ? String(process.env.PAY_PRICE).trim()
     : '',

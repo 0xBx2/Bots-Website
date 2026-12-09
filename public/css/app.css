@@ -1928,6 +1928,5 @@ html.js [data-reveal].is-in {
 }
 .pay-label { min-width: 92px; font-size: 13px; color: var(--muted); }
 .pay-value { font-size: 18px; letter-spacing: 0.6px; color: var(--txt); }
-.pay-number { font-size: 20px; }
 .pay-cur { font-size: 13px; color: var(--muted); }
 .pay-line { margin: 18px 0 20px; font-size: 14px; line-height: 1.85; color: var(--txt-2); }
