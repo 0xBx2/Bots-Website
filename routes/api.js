@@ -17,6 +17,18 @@ const RESET_TTL_MS = 1000 * 60 * 60; // ساعة واحدة لرابط استع�
 // رد واحد للتسجيل سواء البريد جديد أو مسجل، عشان ما نكشفش مين عنده حساب
 const SIGNUP_OK = 'تم إنشاء الحساب — بعتنا رابط تفعيل على بريدك.';
 
+// حدود المحاولات (قابلة للتغيير من .env). حد الـIP عالي عن قصد: شبكات الموبايل
+// بتحط ناس كتير ورا IP واحد، وحد الحساب هو اللي بيحمي كل حساب لوحده.
+const envInt = (name, fallback) => {
+  const n = Number(process.env[name]);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+};
+const LOGIN_IP_LIMIT = envInt('LOGIN_IP_LIMIT', 300); // كل ١٠ دقايق
+const SIGNUP_IP_LIMIT = envInt('SIGNUP_IP_LIMIT', 60); // كل ساعة
+const LOGIN_ACCOUNT_LIMIT = envInt('LOGIN_ACCOUNT_LIMIT', 8); // محاولات فاشلة كل ١٥ دقيقة
+const LOGIN_ACCOUNT_WINDOW_MS = 15 * 60 * 1000;
+const SIGNUP_ACCOUNT_LIMIT = envInt('SIGNUP_ACCOUNT_LIMIT', 4); // كل ساعة
+
 function token(bytes = 24) {
   return crypto.randomBytes(bytes).toString('hex');
 }
@@ -154,7 +166,8 @@ module.exports = function apiRouter(ctx) {
 
   router.post('/auth/signup', async (req, res) => {
     const ip = req.ip || 'unknown';
-    const limit = ratelimit.hit(`signup:${ip}`, 8, 60 * 60 * 1000);
+    // لكل IP: عالي عشان ناس كتير ورا شبكة موبايل واحدة (CGNAT) ما يتحظروش
+    const limit = ratelimit.hit(`signup:${ip}`, SIGNUP_IP_LIMIT, 60 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
     if (!baseUrlReady()) {
       return fail(res, 503, 'BASE_URL مش مضبوط على السيرفر — كلّم صاحب الموقع', 'config');
@@ -165,6 +178,10 @@ module.exports = function apiRouter(ctx) {
     const name = String(req.body.name || '').trim();
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
+
+    // لكل بريد: محاولات التسجيل على نفس البريد (حتى لو مسجل) محدودة
+    const acct = ratelimit.hit(`signup-acct:${email.slice(0, 254)}`, SIGNUP_ACCOUNT_LIMIT, 60 * 60 * 1000);
+    if (!acct.ok) return fail(res, 429, `محاولات كتير على نفس البريد — جرّب بعد ${acct.retryAfter} ثانية`, 'rate');
 
     if (name.length < 2 || name.length > 60) return fail(res, 400, 'اكتب اسم صحيح (حرفين على الأقل)');
     if (!EMAIL_RE.test(email)) return fail(res, 400, 'البريد الإلكتروني مش صحيح');
@@ -231,8 +248,13 @@ module.exports = function apiRouter(ctx) {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const ip = req.ip || 'unknown';
-    const limit = ratelimit.hit(`login:${ip}`, 15, 10 * 60 * 1000);
+    // لكل IP: عالي عشان شبكة موبايل مشتركة ما تحظرش ناس كتير
+    const limit = ratelimit.hit(`login:${ip}`, LOGIN_IP_LIMIT, 10 * 60 * 1000);
     if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    // لكل حساب: المحاولات الفاشلة بس هي اللي بتتعد، ودخول ناجح بيصفّر العدّاد
+    const acctKey = `login-acct:${email.slice(0, 254)}`;
+    const acct = ratelimit.blocked(acctKey, LOGIN_ACCOUNT_LIMIT);
+    if (acct.blocked) return fail(res, 429, `محاولات دخول كتير على الحساب ده — جرّب بعد ${acct.retryAfter} ثانية`, 'rate');
 
     const row = db.users.byEmail(email);
     // بنقارن مع هاش وهمي لو الحساب مش موجود، عشان وقت الرد يبقى واحد في الحالتين
@@ -240,10 +262,12 @@ module.exports = function apiRouter(ctx) {
     if (!row || !ok) {
       // بنسجل المحاولة الفاشلة في الحالتين (بريد مش موجود أو كلمة سر غلط)،
       // عشان الشغل في الداتابيز يبقى زي بعضه والوقت ما يفرّقش
+      ratelimit.hit(acctKey, LOGIN_ACCOUNT_LIMIT, LOGIN_ACCOUNT_WINDOW_MS);
       db.audit.add({ userId: row ? row.id : null, action: 'login_failed', ip });
       return fail(res, 401, 'البريد أو كلمة السر غلط');
     }
 
+    ratelimit.reset(acctKey);
     auth.setSessionCookie(req, res, row);
     db.audit.add({ userId: row.id, action: 'login', ip });
     const next = auth.safeNext(req.body.next);

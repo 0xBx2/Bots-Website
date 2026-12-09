@@ -1992,3 +1992,22 @@ html.js [data-reveal].is-in {
 .admin-error-top .mono:first-child { color: var(--warn); }
 .admin-error-msg { margin: 6px 0 0; font-size: 12px; color: var(--txt); word-break: break-word; }
 .admin-errors-empty { padding: 16px 14px; font-size: 12px; color: var(--muted); }
+
+/* ---------- Legal pages ---------- */
+
+.legal-date { margin-top: 18px; font-size: 12px; color: var(--txt-2); letter-spacing: 0.04em; }
+.legal-toc { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 18px 22px; margin-bottom: 40px; font-size: 14px; }
+.legal-toc a { color: var(--txt-2); }
+.legal-toc a:hover { color: var(--txt); }
+.legal-sec { padding: 28px 0; border-top: 1px solid var(--line); scroll-margin-top: 90px; }
+.legal-sec h2 { font-size: 22px; margin-bottom: 14px; }
+.legal-sec p, .legal-sec li { color: var(--txt-2); font-size: 15.5px; line-height: 1.9; max-width: 70ch; }
+.legal-sec p + p, .legal-sec p + ul, .legal-sec ul + p { margin-top: 12px; }
+.legal-sec ul { padding-inline-start: 22px; list-style: disc; }
+.legal-sec li { margin-bottom: 6px; }
+.legal-sec strong { color: var(--txt); font-weight: 600; }
+.legal-sec a, .legal-card a:not(.btn) { color: var(--accent-2); }
+.legal-card { margin-bottom: 36px; }
+.legal-card h2 { font-size: 22px; margin-bottom: 10px; }
+.legal-card p { color: var(--txt-2); margin-bottom: 20px; max-width: 60ch; }
+.muted-note { margin-top: 18px; color: var(--txt); }

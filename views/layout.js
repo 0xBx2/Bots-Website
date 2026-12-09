@@ -126,7 +126,9 @@ function footer() {
     <div class="foot-col">
       <h4 class="foot-title">المساعدة</h4>
       <a href="${supportLink()}" target="_blank" rel="noopener">كلّم الدعم على واتساب</a>
-      <a href="/commands">أوامر البوت</a>
+      <a href="/contact">تواصل معانا</a>
+      <a href="/terms">شروط الاستخدام</a>
+      <a href="/privacy">سياسة الخصوصية</a>
     </div>
   </div>
   <div class="wrap rights">
@@ -164,4 +166,4 @@ ${tags}
 </html>`;
 }
 
-module.exports = { layout, MARK };
+module.exports = { layout, MARK, supportLink };

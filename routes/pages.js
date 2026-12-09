@@ -3,6 +3,8 @@
 const express = require('express');
 const { layout } = require('../views/layout');
 const pages = require('../views/pages');
+const legal = require('../views/legal');
+const { supportLink } = require('../views/layout');
 const { PLANS, planFor } = require('../lib/plans');
 const { sessions, users } = require('../lib/db');
 const { safeNext } = require('../lib/auth');
@@ -64,6 +66,33 @@ module.exports = function pagesRouter(ctx) {
       description: 'خطة مجانية برقم واحد وخطة غير محدودة. مقارنة كاملة وأسئلة متكررة.',
       active: 'plans',
       body: pages.plans({ user: res.locals.user, pay: PAY }),
+    });
+  });
+
+  router.get('/terms', (req, res) => {
+    render(res, {
+      title: 'شروط الاستخدام — حَيدرة',
+      description: 'شروط استخدام منصة حَيدرة: الحساب والخطط وربط الأرقام والاستخدام المقبول.',
+      active: 'terms',
+      body: legal.terms({ supportUrl: supportLink() }),
+    });
+  });
+
+  router.get('/privacy', (req, res) => {
+    render(res, {
+      title: 'سياسة الخصوصية — حَيدرة',
+      description: 'إيه البيانات اللي منصة حَيدرة بتخزنها ومدة بقائها وإزاي تتواصل معانا بخصوصها.',
+      active: 'privacy',
+      body: legal.privacy({ supportUrl: supportLink() }),
+    });
+  });
+
+  router.get('/contact', (req, res) => {
+    render(res, {
+      title: 'تواصل معانا — حَيدرة',
+      description: 'الدعم على واتساب لمنصة حَيدرة.',
+      active: 'contact',
+      body: legal.contact({ supportUrl: supportLink() }),
     });
   });
 
