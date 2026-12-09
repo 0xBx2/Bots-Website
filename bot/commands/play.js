@@ -234,10 +234,10 @@ function dateOf(value) {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 }
 
-const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕─────╮';
-// خط فاصل بعرض الكارت تقريبًا
-const CARD_RULE = '─'.repeat(29);
 const CARD_CREDIT = 'Dev By Haydra';
+
+// الأمر ده يوتيوب بس — البحث واللينك الاتنين
+const PLAY_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
 
 /** اسم المصدر اللي بيظهر جنب اللينك */
 function sourceLabel(url) {
@@ -248,30 +248,34 @@ function sourceLabel(url) {
 }
 
 /**
- * كارت الأغنية زي الكارت القديم بالظبط: هيدر، سطر الاسم (والجزء العربي تحته)،
- * الفنان/القناة، المدة، المشاهدات، اللينك، الخط الفاصل، وسطر التوقيع.
- * كل السطور بنفس الحجم — مفيش خط كبير وصغير.
+ * كابشن الأغنية: سطر لكل معلومة — الاسم، الفنان/القناة، المدة والمشاهدات،
+ * المصدر واللينك، وسطر التوقيع. من غير هيدر ولا خطوط فاصلة ولا لافتات زيادة.
  */
 function buildCard(meta) {
-  const title = String(meta.title || 'أغنية').trim();
-  // العنوان اللي جاي "إنجليزي | عربي" بيتقسم سطرين زي الكارت القديم
-  const parts = title.split('|').map((p) => p.trim()).filter(Boolean);
-  const head = parts[0] || title;
-  const second = parts.slice(1).join(' — ');
+  const title = String(meta.title || 'أغنية')
+    .replace(/\s*\|\s*/g, ' · ')
+    .trim();
   const channel = String(meta.channel || meta.uploader || '').trim();
-
-  const lines = [CARD_HEADER, ''];
-  lines.push(`🔉 الاسم: ${head}${second ? ' |' : ''}`);
-  if (second) lines.push(second);
-  if (channel) lines.push(`👤 الفنان / القناة: ${channel}`);
-  if (Number(meta.duration) > 0) lines.push(`⏱ المدة: ${clock(meta.duration)}`);
-  if (num(meta.view_count)) lines.push(`👁 المشاهدات: ${num(meta.view_count)}`);
-  lines.push('');
-  // LRM في أول سطر اللينك: يتعرض من الشمال لليمين زي الكارت القديم
-  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${meta.webpage_url}`);
-  lines.push(CARD_RULE);
+  // سطر لكل معلومة، ومن غير أي لافتات عربية قبل النص — عشان العنوان العربي
+  // ما يتلخبطش مع الأرقام أو اللينك، وكل سطر بياخد اتجاهه من نصه
+  const lines = [`🎵 ${title}`];
+  if (channel) lines.push(`🎤 ${channel}`);
+  const bits = [];
+  if (Number(meta.duration) > 0) bits.push(`⏱ ${clock(meta.duration)}`);
+  if (num(meta.view_count)) bits.push(`👁 ${num(meta.view_count)}`);
+  if (bits.length) lines.push(bits.join(' · '));
+  const link = shortUrl(meta.webpage_url);
+  lines.push(link ? `🔗 ${sourceLabel(meta.webpage_url)} · ${link}` : `🔗 ${sourceLabel(meta.webpage_url)}`);
   lines.push(CARD_CREDIT);
   return lines.join('\n');
+}
+
+/** اللينك من غير https وwww — أقصر وأوضح في الكابشن */
+function shortUrl(url) {
+  return String(url || '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .trim();
 }
 
 function clock(seconds) {
@@ -297,13 +301,14 @@ module.exports = {
   category: 'معلومات',
   description: 'بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت',
   detail:
-    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر، وبعدها كارت الأغنية ' +
+    'اكتب اسم الأغنية أو حط لينك يوتيوب. البوت بيبعت صورة البوستر ومعاها كارت الأغنية ' +
     '(الاسم والفنان/القناة والمدة والمشاهدات واللينك)، وبعدها ملف الصوت نفسه. ' +
     'التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو ' +
     'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
   usage: '.play [اسم الأغنية أو اللينك]',
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
   quota: 'downloads',
+  buildCard,
   async run({ sock, msg, args, reply }) {
     const query = String(args.join(' ') || '').trim();
     if (!query) {
@@ -327,13 +332,13 @@ module.exports = {
       }
 
       // اللينك لازم يكون من موقع مدعوم — أي عنوان تاني (داخلي مثلًا) مش بيتبعت للأداة
-      if (isUrl(query) && !isHostAllowed(query)) {
-        reply('اللينك ده مش من المواقع المدعومة. الأمر بياخد يوتيوب أو ساوند كلاود، أو اكتب اسم الأغنية.');
+      if (isUrl(query) && !isHostAllowed(query, PLAY_HOSTS)) {
+        reply('اللينك ده مش من المواقع المدعومة. الأمر ده بياخد لينك يوتيوب، أو اكتب اسم الأغنية.');
         return;
       }
 
-      // لينك زي ما هو، أو بحث: يوتيوب الأول وبعدها ساوند كلاود
-      const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
+      // لينك زي ما هو، أو بحث على يوتيوب بس
+      const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`];
       let meta = null;
       for (const target of targets) {
         meta = await probe(bin, target);
@@ -370,18 +375,20 @@ module.exports = {
 
       const { mime, ext } = audioMime(audio.stdout, meta.ext);
 
-      // البوستر الأول من غير كابشن، وبعده كارت المعلومات لوحده — زي القديم
+      // صورة واحدة بس: البوستر ومعاه الكارت ككابشن، وبعدها الصوت
       if (poster) {
         try {
-          await send({ image: poster });
+          await send({ image: poster, caption: card });
         } catch (err) {
           console.error('  مش قادر أبعت البوستر:', err.message);
+          await send({ text: card }).catch(() => null);
         }
-      }
-      try {
-        await send({ text: card });
-      } catch (err) {
-        console.error('  مش قادر أبعت الكارت:', err.message);
+      } else {
+        try {
+          await send({ text: card });
+        } catch (err) {
+          console.error('  مش قادر أبعت الكارت:', err.message);
+        }
       }
 
       try {
