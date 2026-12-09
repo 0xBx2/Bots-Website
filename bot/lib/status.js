@@ -155,6 +155,66 @@ function mediaOf(message) {
   return null;
 }
 
+/** رقم صاحب الرقم (الجلسة) كـ jid عادي — شات «رسالة لنفسك» */
+function ownerJid(sock) {
+  const raw = String((sock && sock.user && sock.user.id) || '');
+  if (!raw) return '';
+  const user = raw.split(':')[0];
+  return user.includes('@') ? user : `${user}@s.whatsapp.net`;
+}
+
+/** اللي نشر الحالة */
+function posterJid(msg) {
+  const key = (msg && msg.key) || {};
+  return String(key.participant || key.participantAlt || (msg && msg.participant) || '');
+}
+
+/** «من مين · الساعة كام» — الوقت اللي اتنشرت فيه الحالة */
+function captionOf(msg) {
+  const name = String((msg && msg.pushName) || '').trim();
+  const jid = posterJid(msg);
+  const who = name || (jid ? jid.split('@')[0] : 'حد');
+  const ts = Number(msg && msg.messageTimestamp) || Math.floor(Date.now() / 1000);
+  const d = new Date(ts * 1000);
+  const at = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return `من ${who} · ${at}`;
+}
+
+/**
+ * بيبعت نسخة من ميديا الحالة لصاحب الرقم في شات نفسه.
+ * الملف بيفضل محفوظ على الديسك لو الإرسال فشل — بنسجّل وخلاص.
+ */
+async function sendToOwner({ sock, msg, media, buffer, note }) {
+  const log = typeof note === 'function' ? note : () => {};
+  if (msg && msg.key && msg.key.fromMe) return false; // حالاته هو — مش محتاج نسخة
+  const jid = ownerJid(sock);
+  if (!jid || typeof (sock && sock.sendMessage) !== 'function') {
+    log('الحالات: مش عارف أبعت نسخة لصاحب الرقم (الرقم مش معروف)');
+    return false;
+  }
+  const caption = captionOf(msg);
+  const mimetype = (media && media.node && media.node.mimetype) || undefined;
+  try {
+    if (media.kind === 'image') {
+      await sock.sendMessage(jid, { image: buffer, caption, mimetype });
+    } else if (media.kind === 'video') {
+      await sock.sendMessage(jid, { video: buffer, caption, mimetype });
+    } else {
+      // الصوت في واتساب مابيعرضش كابشن، فبنبعته وبعده سطر مين نشرها وامتى
+      await sock.sendMessage(jid, { audio: buffer, mimetype, ptt: false });
+      try {
+        await sock.sendMessage(jid, { text: caption });
+      } catch (err) {
+        log(`الحالات: الصوت اتبعت بس السطر اللي معاه فشل (${err.message})`);
+      }
+    }
+    return true;
+  } catch (err) {
+    log(`الحالات: الملف اتحفظ بس مش قادر أبعته لصاحب الرقم (${err.message})`);
+    return false;
+  }
+}
+
 /** رياكشن على الحالة — نفس مسار المكتبة اللي بيبعت لـ status@broadcast */
 async function react(sock, key, text) {
   const target = {
@@ -181,7 +241,7 @@ async function handle({ sock, msg, download, onLog }) {
   if (!cfg.enabled || !sock || !msg || !msg.key) return { viewed: false };
   const key = msg.key;
   const note = typeof onLog === 'function' ? onLog : () => {};
-  const out = { viewed: false, reacted: false, saved: '' };
+  const out = { viewed: false, reacted: false, saved: '', sentToOwner: false };
 
   // بنشوف الحالة (read receipt) — لو التهدئة مش سامحة نسيبها
   if (!allow('view', VIEW_GAP_MS, VIEW_PER_HOUR)) {
@@ -224,6 +284,8 @@ async function handle({ sock, msg, download, onLog }) {
               mimetype: media.node.mimetype,
               buffer,
             });
+            // وكمان نسخة لصاحب الرقم في شات نفسه — لو فشلت الملف بيفضل محفوظ
+            out.sentToOwner = await sendToOwner({ sock, msg, media, buffer, note });
           } else if (buffer && buffer.length) {
             note('الحالات: الميديا أكبر من الحد بعد التنزيل، مش هتتحفظ');
           }
@@ -260,6 +322,9 @@ module.exports = {
   update,
   handle,
   saveMedia,
+  sendToOwner,
+  captionOf,
+  ownerJid,
   pruneFolder,
   mediaOf,
   resetThrottle,
