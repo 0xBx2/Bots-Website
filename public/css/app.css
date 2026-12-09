@@ -954,11 +954,11 @@ p { margin: 0; }
 
 /* ---------- Footer ---------- */
 
-.site-foot { border-top: 1px solid var(--line); background: rgba(255, 255, 255, 0.012); }
+.site-foot { border-top: 1px solid var(--line); background: rgba(255, 255, 255, 0.012); padding-bottom: 64px; }
 
 .foot-grid {
   display: grid;
-  grid-template-columns: 2fr minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
   gap: 40px;
   padding-block: 56px 40px;
 }
@@ -981,6 +981,41 @@ p { margin: 0; }
 
 .rights-line { font-size: 12.5px; color: var(--txt-2); }
 .rights-sub { font-size: 12px; color: #545c66; max-width: 52ch; }
+
+/* ---------- زر الدعم العائم ---------- */
+
+.support-fab {
+  position: fixed;
+  inset-inline-start: 18px;
+  bottom: 18px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border-radius: 999px;
+  background: #25d366;
+  color: #06251a;
+  font-family: var(--font);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.support-fab:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5); }
+
+.support-fab svg { width: 18px; height: 18px; flex: none; }
+
+@media (max-width: 900px) {
+  /* مساحة تحت الفوتر عشان الزر العائم ما يغطّيش لينكات الفوتر */
+  .site-foot { padding-bottom: 92px; }
+}
+
+@media (max-width: 560px) {
+  .support-fab { inset-inline-start: 12px; bottom: 12px; padding: 9px 13px; font-size: 12.5px; }
+}
 
 /* ---------- Mock banner ---------- */
 

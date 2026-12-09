@@ -33,7 +33,7 @@ module.exports = {
   usage: '.owner',
   examples: ['.owner', '.المطور'],
   async run({ sock, msg, reply }) {
-    const owner = process.env.BOT_OWNER || '201042120848';
+    const owner = process.env.BOT_OWNER || '201203682703';
     const edge = '─'.repeat(WIDTH);
     const title = '  HAYDRA · DEVELOPER';
 

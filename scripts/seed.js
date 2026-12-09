@@ -57,10 +57,10 @@ if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
 
   if (sessions.listForUser(user.id).length === 0) {
     const linked = 's_' + crypto.randomBytes(6).toString('hex');
-    sessions.create({ id: linked, userId: user.id, label: 'رقمي الأساسي', phone: '201042120848' });
+    sessions.create({ id: linked, userId: user.id, label: 'رقمي الأساسي', phone: '201203682703' });
     sessions.setStatus(linked, 'linked');
     // بيانات عرض: الرقم ده بيظهر "متصل الآن" في اللوحة
-    sessionStatus.markConnected(linked, '201042120848');
+    sessionStatus.markConnected(linked, '201203682703');
 
     const pending = 's_' + crypto.randomBytes(6).toString('hex');
     sessions.create({ id: pending, userId: user.id, label: 'رقم العمل', phone: '201203682703' });
