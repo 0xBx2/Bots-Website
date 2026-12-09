@@ -12,19 +12,20 @@ function pickTwo(ids) {
 }
 
 module.exports = {
-  name: 'couple',
-  aliases: ['توأم'],
+  name: 'زواج',
+  // couple و توأم فاضلين كأسماء بديلة عشان أي حد متعوّد على القديم ما يتلخبطش
+  aliases: ['couple', 'توأم'],
   category: 'إدارة الجروبات',
-  description: 'يختار عضوين عشوائيين من الجروب',
-  detail: 'مجرد فرفشة: بيختار عضوين مختلفين بالعشوائي وينبّههم. مش بيحفظ أي حاجة ومش بيبعت لأي حد بره الجروب.',
-  usage: '.couple',
-  examples: ['.couple'],
+  description: 'بيزوّج عضوين عشوائيين من الجروب',
+  detail: 'فرفشة: بيختار عضوين مختلفين من الجروب بالعشوائي وينبّههم. مش بيحفظ أي حاجة ومش بيبعت لأي حد بره الجروب.',
+  usage: '.زواج',
+  examples: ['.زواج', '.couple'],
   async run({ sock, msg, reply, fromSelf }) {
     const g = await groupGuard({ sock, msg, reply, fromSelf, needBotAdmin: false });
     if (!g) return;
     const pair = pickTwo(g.participants.map((p) => p.id).filter(Boolean));
     if (!pair) return reply('محتاج عضوين على الأقل في الجروب.');
-    const body = `توأم النهاردة: @${userOf(pair[0])} 💞 @${userOf(pair[1])}`;
+    const body = `جواز النهاردة: @${userOf(pair[0])} 💞 @${userOf(pair[1])}`;
     try {
       await sock.sendMessage(g.jid, { text: body, mentions: pair }, { quoted: msg });
     } catch (err) {
