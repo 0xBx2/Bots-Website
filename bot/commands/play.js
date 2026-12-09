@@ -23,6 +23,7 @@ const MAX_POSTER = 6 * 1024 * 1024;
 const MAX_SECONDS = 20 * 60; // أطول من كده غالبًا مش أغنية
 const PROBE_TIMEOUT = 45 * 1000;
 const DOWNLOAD_TIMEOUT = 150 * 1000;
+const ENGINE_PY_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp';
 const ENGINE_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
 
 const COMMON_ARGS = ['--no-playlist', '--no-warnings', '--no-progress', '--no-cache-dir', '--socket-timeout', '20', '--retries', '2'];
@@ -35,6 +36,46 @@ function dataDir() {
 
 function enginePath() {
   return path.join(dataDir(), 'bin', 'yt-dlp');
+}
+
+/**
+ * أداة yt-dlp_linux مبنية بـ PyInstaller: كل تشغيل بيفك نفسه في فولدر مؤقت
+ * (_MEI...). لو /tmp صغير أو في الرام أو noexec، بتفشل بـ [PYI-..:ERROR].
+ * عشان كده بنخليها تفك في data/tmp-yt (على الهارد)، وبننضّف بقايا التشغيلات
+ * اللي اتقتلت.
+ */
+function ytTmpDir() {
+  const dir = path.join(dataDir(), 'tmp-yt');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* مش مشكلة */ }
+  return dir;
+}
+
+function ytEnv() {
+  return { ...process.env, TMPDIR: ytTmpDir() };
+}
+
+function sweepStale(maxAgeMs) {
+  for (const dir of [ytTmpDir(), require('os').tmpdir()]) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const name of names) {
+      if (!name.startsWith('_MEI')) continue;
+      const full = path.join(dir, name);
+      try {
+        if (Date.now() - fs.statSync(full).mtimeMs >= maxAgeMs) fs.rmSync(full, { recursive: true, force: true });
+      } catch { /* اتمسح أو مش بتاعنا */ }
+    }
+  }
+}
+
+const PYI_RE = /PYI-\d+:ERROR|Failed to extract|decompression resulted/i;
+
+/** فحص حقيقي: --version بيرجّع رقم إصدار، و--list-extractors بيشغّل بايثون جوّه الأداة فعلًا. */
+function engineWorks(file) {
+  const v = spawnSync(file, ['--version'], { timeout: 30000, env: ytEnv(), encoding: 'utf8' });
+  if (!v || v.status !== 0 || !/^\d{4}\.\d+/.test(String(v.stdout || '').trim())) return false;
+  const l = spawnSync(file, ['--list-extractors'], { timeout: 45000, env: ytEnv(), encoding: 'utf8' });
+  return !!l && l.status === 0 && /youtube/i.test(String(l.stdout || ''));
 }
 
 function usable(file) {
@@ -67,7 +108,7 @@ function findEngine() {
 }
 
 /** تنزيل الأداة مرة واحدة (41 ميجا) — بيرجع المسار أو null. */
-function installEngine(onTick, target) {
+function installEngine(onTick, target, url) {
   const dest = target || enginePath();
   const tmp = dest + '.part';
   return new Promise((resolve) => {
@@ -97,8 +138,8 @@ function installEngine(onTick, target) {
                 fs.chmodSync(tmp, 0o755);
                 fs.renameSync(tmp, dest);
                 // الملف لازم يشتغل فعلًا (--version) قبل ما نعتمده
-                const check = spawnSync(dest, ['--version'], { timeout: 15000, stdio: 'ignore' });
-                if (!check || check.status !== 0) {
+                if (!engineWorks(dest)) {
+                  console.error('  [play] الأداة اللي اتنزّلت ما اشتغلتش في الفحص — اتشالت');
                   try { fs.unlinkSync(dest); } catch { /* مش موجود */ }
                   return finish(null);
                 }
@@ -118,7 +159,7 @@ function installEngine(onTick, target) {
       }
       resolve(value);
     };
-    get(ENGINE_URL, 0);
+    get(url || ENGINE_URL, 0);
   });
 }
 
@@ -139,8 +180,7 @@ async function updateEngine() {
     try { fs.unlinkSync(backup); } catch { /* مش موجود */ }
     fs.renameSync(dest, backup);
     fs.renameSync(fresh, dest);
-    const check = spawnSync(dest, ['--version'], { timeout: 15000, stdio: 'ignore' });
-    if (!check || check.status !== 0) throw new Error('النسخة الجديدة ما اشتغلتش');
+    if (!engineWorks(dest)) throw new Error('النسخة الجديدة ما اشتغلتش');
     console.log('  [play] yt-dlp اتحدّث');
     return { ok: true };
   } catch (err) {
@@ -149,6 +189,42 @@ async function updateEngine() {
     try { fs.renameSync(backup, dest); } catch { /* مفيش نسخة قديمة */ }
     try { fs.unlinkSync(fresh); } catch { /* مش موجود */ }
     return { ok: false, reason: 'swap-failed' };
+  }
+}
+
+/**
+ * لو الأداة المبنية بـ PyInstaller مش راضية تشتغل على السيرفر ده، وفي python3:
+ * بننزّل نسخة zipapp (ملف بايثون عادي، مفيش فك في tmp) مكانها، بنفس الأمان
+ * والرجوع للقديمة لو فشلت.
+ */
+let zipappTried = false;
+async function switchToZipapp() {
+  if (zipappTried) return false;
+  zipappTried = true;
+  const dest = enginePath();
+  if (!usable(dest)) return false;
+  const py = spawnSync('python3', ['--version'], { timeout: 8000, encoding: 'utf8' });
+  if (!py || py.status !== 0) {
+    console.error('  [play] مفيش python3 على السيرفر — مش هينفع نسخة zipapp');
+    return false;
+  }
+  const fresh = dest + '.new';
+  const backup = dest + '.bak';
+  try { fs.unlinkSync(fresh); } catch { /* مش موجود */ }
+  const got = await installEngine(null, fresh, ENGINE_PY_URL);
+  if (!got) return false;
+  try {
+    try { fs.unlinkSync(backup); } catch { /* مش موجود */ }
+    fs.renameSync(dest, backup);
+    fs.renameSync(fresh, dest);
+    if (!engineWorks(dest)) throw new Error('zipapp ما اشتغلتش');
+    console.log('  [play] اتحوّلت لنسخة zipapp (python3)');
+    return true;
+  } catch (err) {
+    console.error('  [play] zipapp فشلت — رجّعت القديمة:', err.message);
+    try { fs.unlinkSync(dest); } catch { /* مش موجود */ }
+    try { fs.renameSync(backup, dest); } catch { /* مفيش */ }
+    return false;
   }
 }
 
@@ -188,7 +264,7 @@ function prepareCookies() {
   }
 }
 
-function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
+function runOnce(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
   // كوكيز يوتيوب ما بتتبعتش لساوند كلاود أبدًا
   const ck = args.some((a) => /scsearch|soundcloud\.com/i.test(String(a))) ? null : prepareCookies();
   const dropCookies = () => { if (ck) { try { fs.unlinkSync(ck); } catch { /* اتمسح */ } } };
@@ -196,7 +272,7 @@ function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0
     const resolve = (value) => { dropCookies(); resolve0(value); };
     let child;
     try {
-      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'], env: ytEnv() });
     } catch (err) {
       return resolve({ ok: false, stdout: Buffer.alloc(0), stderr: String(err.message) });
     }
@@ -241,6 +317,26 @@ function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0
     });
   });
 }
+
+/**
+ * تشغيل yt-dlp. لو الأداة نفسها فشلت في الفك (PYI): ننضّف ونعيد مرة، ولو فضلت
+ * نحوّل لنسخة zipapp لو في python3. السبب بيتسجّل في اللوج بوضوح.
+ */
+async function run(bin, args, opts) {
+  let res = await runOnce(bin, args, opts);
+  if (!PYI_RE.test(String(res.stderr || ''))) return res;
+  console.error('  [play] الأداة نفسها فشلت في الفك (PyInstaller) — بنضّف وبنعيد المحاولة');
+  sweepStale(0);
+  res = await runOnce(bin, args, opts);
+  if (!PYI_RE.test(String(res.stderr || ''))) return res;
+  if (await switchToZipapp()) res = await runOnce(bin, args, opts);
+  if (PYI_RE.test(String(res.stderr || ''))) {
+    console.error('  [play] الأداة لسه مش شغالة. امسح data/bin/yt-dlp وريستارت عشان تتنزّل من جديد.');
+  }
+  return res;
+}
+
+sweepStale(10 * 60 * 1000);
 
 function isUrl(text) {
   return /^https?:\/\//i.test(text);
