@@ -189,7 +189,8 @@ function prepareCookies() {
 }
 
 function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
-  const ck = prepareCookies();
+  // كوكيز يوتيوب ما بتتبعتش لساوند كلاود أبدًا
+  const ck = args.some((a) => /scsearch|soundcloud\.com/i.test(String(a))) ? null : prepareCookies();
   const dropCookies = () => { if (ck) { try { fs.unlinkSync(ck); } catch { /* اتمسح */ } } };
   return new Promise((resolve0) => {
     const resolve = (value) => { dropCookies(); resolve0(value); };
@@ -440,15 +441,16 @@ module.exports = {
         return;
       }
 
-      // لينك زي ما هو، أو بحث على يوتيوب بس
-      const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`];
+      // لينك زي ما هو، أو بحث يوتيوب وبعده ساوند كلاود كاحتياطي
+      const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
       let meta = null;
       let blocked = false;
       for (const target of targets) {
         const info = {};
         meta = await probe(bin, target, '', info);
         // فشل أو بحث فاضي: نجرّب عملاء يوتيوب البديلة قبل ما نستسلم
-        for (const client of meta ? [] : ALT_CLIENTS) {
+        const isSc = /^scsearch/.test(target);
+        for (const client of meta || isSc ? [] : ALT_CLIENTS) {
           if (BLOCKED_RE.test(info.stderr || '')) blocked = true;
           meta = await probe(bin, target, client, info);
           if (meta) break;
