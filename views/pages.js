@@ -834,8 +834,9 @@ function login({ next = '/dashboard' }) {
   });
 }
 
-function verify({ status, email }) {
+function verify({ status, email, token }) {
   const body = {
+    confirm: `<h1>تأكيد تفعيل البريد.</h1><p class="lede">اضغط الزرار عشان نفعّل بريدك${email ? ':<br><span class="mono" dir="ltr">' + esc(email) + '</span>' : ''}</p><form method="post" action="/verify?token=${encodeURIComponent(token || '')}"><button class="btn btn-primary" type="submit">فعّل بريدي</button></form><p class="notice">الرابط صالح لمرة واحدة وبينتهي بعد ٢٤ ساعة. فتح الرابط لوحده مش بيفعّل حاجة — لازم الضغط.</p>`,
     ok: `<h1>تم تفعيل بريدك.</h1><p class="lede">تقدر دلوقتي تربط أول رقم من لوحة التحكم.</p><div class="hero-actions"><a class="btn btn-primary" href="/pair">ربط رقم</a><a class="btn btn-ghost" href="/dashboard">لوحة التحكم</a></div>`,
     expired: `<h1>الرابط انتهت صلاحيته.</h1><p class="lede">اطلب رابط تفعيل جديد من لوحة التحكم${email ? ' على ' + esc(email) : ''}.</p><a class="btn btn-primary" href="/dashboard">رجوع للوحة التحكم</a>`,
     invalid: `<h1>رابط غير صالح.</h1><p class="lede">تأكد إنك فتحت الرابط كامل من الرسالة، أو اطلب رابط جديد.</p><a class="btn btn-ghost" href="/login">تسجيل الدخول</a>`,

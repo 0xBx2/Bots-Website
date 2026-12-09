@@ -144,25 +144,45 @@ module.exports = function pagesRouter(ctx) {
     });
   });
 
-  router.get('/verify', (req, res) => {
-    const token = String(req.query.token || '');
+  /**
+   * حالة التوكن من غير أي تغيير في الحساب.
+   * confirm = صالح ومستني ضغطة المستخدم، expired = وقته خلص، invalid = مش موجود.
+   */
+  function verifyState(token) {
     const user = token ? users.byVerifyToken(token) : null;
+    if (!user) return { status: 'invalid', user: null };
+    if (user.verify_expires && user.verify_expires < Date.now()) return { status: 'expired', user };
+    return { status: 'confirm', user };
+  }
 
-    let status = 'invalid';
-    if (user) {
-      if (user.verify_expires && user.verify_expires < Date.now()) {
-        status = 'expired';
-      } else {
-        users.markVerified(user.id);
-        status = 'ok';
-      }
-    }
-
+  function renderVerify(res, { status, user, token }) {
     render(res, {
       title: 'تفعيل البريد — حَيدرة',
       active: 'verify',
-      body: pages.verify({ status, email: user ? user.email : '' }),
+      body: pages.verify({
+        status,
+        email: user ? user.email : '',
+        token: status === 'confirm' ? token : '',
+      }),
     });
+  }
+
+  // GET بيعرض صفحة تأكيد بس ومش بيغيّر أي حاجة: فاحصين البريد اللي بيفتحوا
+  // اللينك لوحدهم ما يقدروش يفعّلوا حساب حد.
+  router.get('/verify', (req, res) => {
+    const token = String(req.query.token || '');
+    const { status, user } = verifyState(token);
+    renderVerify(res, { status, user, token });
+  });
+
+  // POST هو اللي بيفعّل، بعد ما المستخدم يضغط الزرار بنفسه.
+  // التوكن بيتصفّر بعد التفعيل (markVerified) فبيبقى صالح لمرة واحدة.
+  router.post('/verify', (req, res) => {
+    const token = String((req.body && req.body.token) || req.query.token || '');
+    const { status, user } = verifyState(token);
+    if (status !== 'confirm') return renderVerify(res, { status, user, token });
+    users.markVerified(user.id);
+    renderVerify(res, { status: 'ok', user, token: '' });
   });
 
   router.use((req, res) => {
