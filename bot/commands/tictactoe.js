@@ -47,7 +47,7 @@ function botMove(board) {
 
 module.exports = {
   name: 'tictactoe',
-  aliases: ['ttt', 'إكس_أو'],
+  aliases: ['xo', 'ttt', 'إكس_أو'],
   category: 'ترفيه',
   description: 'لعبة إكس-أو ضد البوت',
   detail: 'اكتب .tictactoe لبدء لعبة، وبعدها .tictactoe ورقم المربع (١-٩) للحركة. البوت بيلعب O.',
