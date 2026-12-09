@@ -54,6 +54,24 @@ if (document.querySelector('[data-live-id]')) {
   refreshStatus();
 }
 
+// إعادة إرسال رابط التفعيل (لما البريد لسه ما اتفعّلش)
+const resendButton = document.querySelector('[data-resend]');
+if (resendButton) {
+  resendButton.addEventListener('click', async () => {
+    resendButton.disabled = true;
+    try {
+      const res = await api('/api/auth/resend', { method: 'POST' });
+      toast(res.message || 'بعتنا رابط تفعيل جديد');
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setTimeout(() => {
+        resendButton.disabled = false;
+      }, 3000);
+    }
+  });
+}
+
 // خروج من الحساب
 const logoutButton = document.querySelector('[data-logout]');
 if (logoutButton) {

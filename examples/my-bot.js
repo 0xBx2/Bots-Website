@@ -25,7 +25,15 @@ initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
 async function main() {
   const baileys = await import('haydraxbaileys');
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState } = baileys;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
+
+  // إصدار واتساب ويب: لو سبناه للمكتبة بتستخدم إصدار قديم وواتساب بيرفض الاتصال
+  let version;
+  try {
+    version = (await fetchLatestBaileysVersion()).version;
+  } catch {
+    version = [2, 3000, 1058000251];
+  }
 
   const sessions = listLinked();
   if (!sessions.length) {
@@ -35,7 +43,7 @@ async function main() {
 
   for (const session of sessions) {
     const { state, saveCreds } = await useMultiFileAuthState(sessionDir(session.id));
-    const sock = makeWASocket({ auth: state, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '22.04.4'] });
+    const sock = makeWASocket({ auth: state, version, printQRInTerminal: false, browser: ['Ubuntu', 'Chrome', '22.04.4'] });
 
     sock.ev.on('creds.update', saveCreds);
 

@@ -627,11 +627,13 @@ function adminPage({ me, users, counts }) {
 
 function dashboard({ user, sessions, plan, live }) {
   const limit = plan.maxNumbers === Infinity ? '∞' : String(plan.maxNumbers);
-  const used = sessions.filter((s) => s.status !== 'removed').length;
+  // الجلسات المفصولة ما تظهرش في اللوحة خالص
+  const visible = sessions.filter((s) => s.status !== 'removed');
+  const used = visible.filter((s) => s.status === 'linked' || s.status === 'pending' || s.linked_at).length;
   const canAdd = used < plan.maxNumbers;
 
-  const rows = sessions.length
-    ? sessions.map((s) => `
+  const rows = visible.length
+    ? visible.map((s) => `
         <li class="session">
           <div class="session-main">
             <span class="session-label">${esc(s.label)}</span>
@@ -679,11 +681,12 @@ function dashboard({ user, sessions, plan, live }) {
       </div>
       <div class="stat">
         <span class="stat-label mono">متصل الآن</span>
-        <span class="stat-value mono" id="live-count">${sessions.filter((s) => s.status === 'linked' && live && live[s.id] && live[s.id].connected).length}</span>
+        <span class="stat-value mono" id="live-count">${visible.filter((s) => s.status === 'linked' && live && live[s.id] && live[s.id].connected).length}</span>
       </div>
       <div class="stat">
         <span class="stat-label mono">البريد</span>
         <span class="stat-value">${user.verified ? 'مفعّل' : 'غير مفعّل'}</span>
+        ${user.verified ? '' : '<button class="btn btn-ghost btn-xs" type="button" data-resend>ابعت رابط التفعيل</button>'}
       </div>
     </div>
 
@@ -768,7 +771,7 @@ function login({ next = '/dashboard' }) {
 function verify({ status, email }) {
   const body = {
     ok: `<h1>تم تفعيل بريدك.</h1><p class="lede">تقدر دلوقتي تربط أول رقم من لوحة التحكم.</p><div class="hero-actions"><a class="btn btn-primary" href="/pair">ربط رقم</a><a class="btn btn-ghost" href="/dashboard">لوحة التحكم</a></div>`,
-    expired: `<h1>الرابط انتهت صلاحيته.</h1><p class="lede">اطلب رابط تفعيل جديد من لوحة التحكم${email ? ' على ' + email : ''}.</p><a class="btn btn-primary" href="/dashboard">رجوع للوحة التحكم</a>`,
+    expired: `<h1>الرابط انتهت صلاحيته.</h1><p class="lede">اطلب رابط تفعيل جديد من لوحة التحكم${email ? ' على ' + esc(email) : ''}.</p><a class="btn btn-primary" href="/dashboard">رجوع للوحة التحكم</a>`,
     invalid: `<h1>رابط غير صالح.</h1><p class="lede">تأكد إنك فتحت الرابط كامل من الرسالة، أو اطلب رابط جديد.</p><a class="btn btn-ghost" href="/login">تسجيل الدخول</a>`,
   }[status] || `<h1>حالة غير معروفة.</h1>`;
 

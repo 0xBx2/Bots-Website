@@ -111,7 +111,12 @@ if (form) {
 
   async function requestCode() {
     if (busy) return;
-    const digits = String(phoneInput.value || '').replace(/\D/g, '').replace(/^0+/, '');
+    let digits = String(phoneInput.value || '').replace(/\D/g, '').replace(/^0+/, '');
+    // لو لصق الرقم بكود الدولة كامل والمفتاح كمان مختار، منكررش الكود
+    const dialCode = String(dial.value || '');
+    if (dialCode && digits.startsWith(dialCode) && digits.length - dialCode.length >= 8) {
+      digits = digits.slice(dialCode.length);
+    }
     errorEl.hidden = true;
 
     if (digits.length < 7 || digits.length > 12) {

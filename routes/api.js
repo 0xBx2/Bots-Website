@@ -96,7 +96,7 @@ module.exports = function apiRouter(ctx) {
 
   router.get('/sessions/status', (req, res) => {
     if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
-    const rows = db.sessions.listForUser(req.user.id);
+    const rows = db.sessions.listForUser(req.user.id).filter((row) => row.status !== 'removed');
     res.json({
       sessions: rows.map((row) => {
         const live = sessionStatus.live(row.id);
@@ -236,7 +236,7 @@ module.exports = function apiRouter(ctx) {
     const already = db.sessions
       .listForUser(user.id)
       .find((row) => row.phone === phone && row.status !== 'removed');
-    if (already && already.status === 'linked') {
+    if (already && (already.status === 'linked' || already.linked_at)) {
       return fail(
         res,
         409,
@@ -356,6 +356,9 @@ module.exports = function apiRouter(ctx) {
 
     res.json({ ok: true, user: { id: target.id, plan } });
   });
+
+  // أي مسار API مش معروف يرد JSON، مش صفحة HTML من راوتر الصفحات
+  router.use((req, res) => fail(res, 404, 'المسار مش موجود', 'not_found'));
 
   return router;
 };

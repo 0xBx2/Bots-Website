@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="حَيدرة">
+  <rect x="0" y="0" width="40" height="40" rx="11" fill="#08090B"/>
+  <rect x="0.75" y="0.75" width="38.5" height="38.5" rx="10.5" fill="none" stroke="#FFFFFF" stroke-opacity=".22"/>
+  <path d="M11 27.5V12.5" stroke="#F5F7FA" stroke-width="3.4" stroke-linecap="square"/>
+  <path d="M29 27.5V12.5" stroke="#F5F7FA" stroke-width="3.4" stroke-linecap="square"/>
+  <path d="M11 17.4L29 14.6V22.1L11 24.9V17.4Z" fill="#2F6BFF"/>
+</svg>

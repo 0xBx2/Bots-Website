@@ -47,7 +47,8 @@ app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
 app.use(
   express.static(path.join(__dirname, 'public'), {
-    maxAge: process.env.NODE_ENV === 'production' ? '7d' : 0,
+    // ساعة بدل 7 أيام: أي تحديث للملفات يوصل للمتصفح بسرعة، ومش بنضرب الكاش خالص
+    maxAge: process.env.NODE_ENV === 'production' ? 60 * 60 * 1000 : 0,
     etag: true,
     index: false,
   })
@@ -67,6 +68,11 @@ if (String(process.env.DEMO_LOGIN || '') === '1' && process.env.NODE_ENV !== 'pr
     next();
   });
 }
+
+// أي رفض Promise ما اتلقطش بيتسجل بدل ما يوقّع العملية كلها
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err && err.stack ? err.stack : err);
+});
 
 const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock, mockReason: () => manager.mockReason };
 
