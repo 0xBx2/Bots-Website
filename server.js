@@ -34,6 +34,14 @@ manager.on('linked', ({ sessionId }) => {
   console.log('[wa] الجلسة اتصلت:', sessionId);
 });
 
+// واتساب رفض الكود الثابت: الاقتران اتعاد بكود عشوائي — بنحدّث الجلسة عشان
+// الصفحة توري الكود الجديد بدل ما المستخدم يفضل يكتب كود مرفوض.
+manager.on('recode', ({ sessionId, code, expiresAt, reason }) => {
+  db.sessions.setCode(sessionId, code, expiresAt);
+  db.audit.add({ action: 'pair_code_fallback', meta: reason || null });
+  console.log('[wa] كود اقتران جديد بعد رفض الكود الثابت:', sessionId);
+});
+
 manager.on('closed', ({ sessionId, loggedOut, reason }) => {
   db.sessions.setStatus(sessionId, loggedOut ? 'removed' : 'disconnected', reason);
   sessionStatus.markDisconnected(sessionId, reason || null);

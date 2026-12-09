@@ -78,6 +78,18 @@ if (form) {
         if (res.status === 'linked') {
           stopTimers();
           showDone(res);
+        } else if (res.code && current && res.code !== current.code) {
+          // واتساب رفض الكود الثابت والسيرفر جاب كود جديد: نعرضه فورًا
+          current = { ...current, code: res.code, expiresAt: res.expiresAt };
+          renderCode(cells, res.code);
+          [...cells.children].forEach((cell, i) => {
+            cell.style.animationDelay = `${i * 45}ms`;
+            cell.classList.add('is-typed');
+          });
+          statusEl.classList.remove('is-expired');
+          statusEl.textContent = 'الكود اتغيّر — اكتب الكود الجديد اللي فوق.';
+          startCountdown(res.expiresAt, current.ttlMs || 150000);
+          toast('كود جديد من واتساب');
         } else if (res.status === 'removed' || res.status === 'disconnected') {
           stopTimers();
           if (waitEl) waitEl.hidden = true;
