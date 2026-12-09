@@ -11,26 +11,37 @@ const crypto = require('crypto');
 const { initDb, users, sessions } = require('../lib/db');
 const { hashPassword } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
+const config = require('../lib/config');
+
+// كلمة سر عشوائية بتتطبع مرة واحدة على الشاشة، ومش بتتحفظ في أي مكان.
+function randomPassword() {
+  return crypto.randomBytes(9).toString('base64url');
+}
 
 // ممنوع في الإنتاج: بيعمل حساب عرض بكلمة سر معروفة وأدمن
-if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
-  console.error('مرفوض: scripts/seed.js بيعمل حساب عرض بكلمة سر معروفة — متشغّلوش في الإنتاج.');
+if (config.isProduction() && process.env.ALLOW_SEED !== '1') {
+  console.error('مرفوض: scripts/seed.js بيعمل حسابات عرض بكلمات سر بتتطبع على الشاشة — متشغّلوش في الإنتاج.');
   process.exit(1);
 }
 
 (async () => {
   initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
 
+  // الحسابات اللي اتعملت في التشغيل ده، عشان نطبع كلمات السر مرة واحدة في الآخر
+  const created = [];
+
   const email = 'demo@haydra.local';
   let user = users.byEmail(email);
   if (!user) {
+    const password = randomPassword();
     user = users.create({
       name: 'حَيدرة',
       email,
-      passwordHash: await hashPassword('demo12345'),
+      passwordHash: await hashPassword(password),
       verifyToken: null,
       verifyExpires: null,
     });
+    created.push({ email, password });
     users.markVerified(user.id);
     users.setPlan(user.id, 'unlimited');
     user = users.byId(user.id);
@@ -44,15 +55,17 @@ if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
     { name: 'كريم', email: 'karim@example.com', plan: 'free' },
   ]) {
     if (users.byEmail(extra.email)) continue;
-    const created = users.create({
+    const password = randomPassword();
+    const row = users.create({
       name: extra.name,
       email: extra.email,
-      passwordHash: await hashPassword('demo12345'),
+      passwordHash: await hashPassword(password),
       verifyToken: null,
       verifyExpires: null,
     });
-    users.markVerified(created.id);
-    users.setPlan(created.id, extra.plan);
+    created.push({ email: extra.email, password });
+    users.markVerified(row.id);
+    users.setPlan(row.id, extra.plan);
   }
 
   if (sessions.listForUser(user.id).length === 0) {
@@ -67,5 +80,14 @@ if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
     sessions.setCode(pending, 'H7K2-9QF4', Date.now() + 1000 * 60 * 2);
   }
 
-  console.log('تم تجهيز حساب العرض:', email, '/ كلمة السر: demo12345');
+  console.log('تم تجهيز حساب العرض:', email);
+  if (created.length) {
+    console.log('');
+    console.log('كلمات السر (بتظهر مرة واحدة بس، ومش متخزنة في أي مكان):');
+    for (const row of created) console.log('  ' + row.email + '  ->  ' + row.password);
+    console.log('');
+    console.log('احفظهم دلوقتي: لو ضاعوا، شغّل seed تاني مش هيعيدهم (الحساب موجود بالفعل).');
+  } else {
+    console.log('الحسابات كانت موجودة قبل كده — كلمات السر زي ما هي، مش بنغيّرها.');
+  }
 })();

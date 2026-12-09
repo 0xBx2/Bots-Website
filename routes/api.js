@@ -9,9 +9,12 @@ const ratelimit = require('../lib/ratelimit');
 const mailer = require('../lib/mailer');
 const { normalizePhone, isValidPhone, CODE_TTL_MS } = require('../lib/whatsapp');
 const sessionStatus = require('../lib/session-status');
+const config = require('../lib/config');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VERIFY_TTL_MS = 1000 * 60 * 60 * 24; // 24 ساعة
+// رد واحد للتسجيل سواء البريد جديد أو مسجل، عشان ما نكشفش مين عنده حساب
+const SIGNUP_OK = 'تم إنشاء الحساب — بعتنا رابط تفعيل على بريدك.';
 
 function token(bytes = 24) {
   return crypto.randomBytes(bytes).toString('hex');
@@ -37,7 +40,8 @@ function originFor(req) {
   if (configured && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(configured)) return configured;
   // في الإنتاج مبنيناش الرابط من Host الطلب: الهيدر ده ممكن يتحط من المهاجم،
   // والرابط اللي فيه التوكن يروح لدومينه.
-  if (process.env.NODE_ENV === 'production') {
+  // أي وضع غير development بيتعامل زي الإنتاج هنا: مبنبناش رابط فيه توكن من Host الطلب
+  if (!config.isDev()) {
     throw new Error('BASE_URL مش مضبوط على السيرفر — مينفعش أبني رابط التفعيل من Host الطلب');
   }
   const proto = req.protocol || 'http';
@@ -62,16 +66,51 @@ module.exports = function apiRouter(ctx) {
         )
       );
   }
+  // ---------- CSRF ----------
+  // SameSite=Lax شغالة، ودي طبقة تانية: أي طلب بيغيّر بيانات لازم يكون JSON
+  // (لو فيه body) وجاي من نفس أصل الموقع. من غير كده الطلب بيترفض.
+  const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+  function sameHost(value, host) {
+    if (!value || !host) return false;
+    try {
+      return new URL(value).host === host;
+    } catch {
+      return false;
+    }
+  }
+
+  router.use((req, res, next) => {
+    if (SAFE_METHODS.has(req.method)) return next();
+
+    const hasBody =
+      Number(req.headers['content-length'] || 0) > 0 || Boolean(req.headers['transfer-encoding']);
+    const type = String(req.headers['content-type'] || '').toLowerCase();
+    if (hasBody && !type.startsWith('application/json')) {
+      return fail(res, 415, 'الطلب لازم يبقى JSON', 'content_type');
+    }
+
+    const host = req.headers.host || '';
+    const origin = req.headers.origin || '';
+    const referer = req.headers.referer || '';
+    const fromOrigin = sameHost(origin, host);
+    const fromReferer = !origin && sameHost(referer, host);
+    if (!fromOrigin && !fromReferer) {
+      return fail(res, 403, 'الطلب مش جاي من نفس الموقع', 'csrf');
+    }
+    next();
+  });
+
   const { manager, baseUrl } = ctx;
 
   /** في الإنتاج لازم SMTP مضبوط: من غيره الحساب بيتعمل ومفيش رابط بيوصل. */
   function mailReady() {
-    return mailer.configured() || process.env.NODE_ENV !== 'production';
+    return mailer.configured() || config.isDev();
   }
 
   /** وفي الإنتاج كمان BASE_URL حقيقي، عشان الرابط ميتيناش من Host الطلب. */
   function baseUrlReady() {
-    if (process.env.NODE_ENV !== 'production') return true;
+    if (config.isDev()) return true;
     const configured = String(process.env.BASE_URL || '').replace(/\/$/, '');
     return Boolean(configured) && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(configured);
   }
@@ -129,9 +168,33 @@ module.exports = function apiRouter(ctx) {
     if (name.length < 2 || name.length > 60) return fail(res, 400, 'اكتب اسم صحيح (حرفين على الأقل)');
     if (!EMAIL_RE.test(email)) return fail(res, 400, 'البريد الإلكتروني مش صحيح');
     if (password.length < 8) return fail(res, 400, 'كلمة السر لازم ٨ أحرف على الأقل');
-    if (db.users.byEmail(email)) return fail(res, 409, 'البريد ده مسجل بالفعل — جرّب تسجيل الدخول');
 
+    // بنهش كلمة السر قبل أي فحص للبريد: نفس الوقت ونفس الرد سواء البريد جديد
+    // أو مسجل، فمحدش يعرف مين عنده حساب من هنا.
     const passwordHash = await auth.hashPassword(password);
+
+    const existing = db.users.byEmail(email);
+    if (existing) {
+      db.audit.add({ userId: existing.id, action: 'signup_duplicate', ip });
+      // صاحب البريد هو اللي يعرف، مش اللي بيحاول يسجل: بنبعته له هو
+      await mailer
+        .send({
+          to: existing.email,
+          subject: 'محاولة إنشاء حساب ببريدك في حَيدرة',
+          text:
+            'حد جرّب يعمل حساب جديد بالبريد ده.\n\n' +
+            'لو ده مش انت، تجاهل الرسالة — حسابك زي ما هو ومفيش أي تغيير.\n' +
+            'ولو انت نسيت كلمة السر، كلّم الدعم من الموقع.',
+          html:
+            '<div dir="rtl" style="font-family:sans-serif;line-height:1.8">' +
+            '<p>حد جرّب يعمل حساب جديد بالبريد ده.</p>' +
+            '<p>لو ده مش انت، تجاهل الرسالة — حسابك زي ما هو ومفيش أي تغيير.</p>' +
+            '</div>',
+        })
+        .catch(() => {});
+      return res.status(201).json({ message: SIGNUP_OK });
+    }
+
     const verifyToken = token();
     const user = db.users.create({
       name,
@@ -157,8 +220,9 @@ module.exports = function apiRouter(ctx) {
     db.audit.add({ userId: user.id, action: 'signup', ip });
 
     res.status(201).json({
-      message: 'تم إنشاء الحساب — بعتنا رابط تفعيل على بريدك.',
-      devLink: process.env.NODE_ENV === 'production' ? undefined : link,
+      message: SIGNUP_OK,
+      // رابط التفعيل في الرد للتطوير الصريح بس (NODE_ENV=development)
+      devLink: config.isDev() ? link : undefined,
     });
   });
 
@@ -170,23 +234,38 @@ module.exports = function apiRouter(ctx) {
     if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
 
     const row = db.users.byEmail(email);
-    if (!row) return fail(res, 401, 'البريد أو كلمة السر غلط');
-
-    const ok = await auth.verifyPassword(password, row.password_hash);
-    if (!ok) {
-      db.audit.add({ userId: row.id, action: 'login_failed', ip });
+    // بنقارن مع هاش وهمي لو الحساب مش موجود، عشان وقت الرد يبقى واحد في الحالتين
+    const ok = await auth.verifyPasswordOrDummy(password, row && row.password_hash);
+    if (!row || !ok) {
+      // بنسجل المحاولة الفاشلة في الحالتين (بريد مش موجود أو كلمة سر غلط)،
+      // عشان الشغل في الداتابيز يبقى زي بعضه والوقت ما يفرّقش
+      db.audit.add({ userId: row ? row.id : null, action: 'login_failed', ip });
       return fail(res, 401, 'البريد أو كلمة السر غلط');
     }
 
-    auth.setSessionCookie(res, row);
+    auth.setSessionCookie(req, res, row);
     db.audit.add({ userId: row.id, action: 'login', ip });
     const next = auth.safeNext(req.body.next);
     res.json({ ok: true, redirect: next, user: auth.publicUser(row) });
   });
 
   router.post('/auth/logout', (req, res) => {
-    auth.clearSessionCookie(res);
+    // بنلغي التوكن ده بالتحديد في الداتابيز، فمش بينفع حتى لو حد لقط الكوكي
+    const payload = auth.verifyToken(req.cookies && req.cookies[auth.COOKIE_NAME]);
+    if (payload && payload.jti) {
+      db.revokedTokens.add(payload.jti, payload.uid, (Number(payload.exp) || 0) * 1000);
+    }
+    auth.clearSessionCookie(req, res);
     res.json({ ok: true });
+  });
+
+  // خروج من كل الأجهزة: أي توكن اتعمل قبل اللحظة دي بيبقى باطل
+  router.post('/auth/logout-all', auth.requireAuth, (req, res) => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    db.users.setSessionsValidAfter(req.user.id, nowSec);
+    db.audit.add({ userId: req.user.id, action: 'logout_all', ip: req.ip || null });
+    auth.clearSessionCookie(req, res);
+    res.json({ ok: true, validAfter: nowSec });
   });
 
   router.post('/auth/resend', auth.requireAuth, async (req, res) => {
@@ -209,7 +288,7 @@ module.exports = function apiRouter(ctx) {
     res.json({
       ok: true,
       message: 'بعتنا رابط تفعيل جديد.',
-      devLink: process.env.NODE_ENV === 'production' ? undefined : link,
+      devLink: config.isDev() ? link : undefined,
     });
   });
 
@@ -341,7 +420,9 @@ module.exports = function apiRouter(ctx) {
     const id = Number(req.params.id);
     const plan = String(req.body.plan || '');
     if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'مستخدم غير صحيح');
-    if (!plans.PLANS[plan]) return fail(res, 400, 'خطة غير معروفة');
+    // Object.hasOwn مش plans.PLANS[plan] مباشرة: المفاتيح الموروثة زي constructor
+    // كانت بتعدي الفحص وتخلي الخطة قيمة غريبة
+    if (!Object.hasOwn(plans.PLANS, plan)) return fail(res, 400, 'خطة غير معروفة');
 
     const target = db.users.byId(id);
     if (!target) return fail(res, 404, 'المستخدم مش موجود');

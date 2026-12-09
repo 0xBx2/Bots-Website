@@ -72,6 +72,23 @@ if (resendButton) {
   });
 }
 
+// خروج من كل الأجهزة: بيبطل كل التوكنات اللي اتعملت قبل كده
+const logoutAllButton = document.querySelector('[data-logout-all]');
+if (logoutAllButton) {
+  logoutAllButton.addEventListener('click', async () => {
+    if (!window.confirm('هتخرج من كل الأجهزة، وكل الجلسات المفتوحة هتتقفل. متأكد؟')) return;
+    logoutAllButton.disabled = true;
+    try {
+      await api('/api/auth/logout-all', { method: 'POST', body: {} });
+    } catch (err) {
+      toast(err.message);
+      logoutAllButton.disabled = false;
+      return;
+    }
+    window.location.href = '/';
+  });
+}
+
 // خروج من الحساب
 const logoutButton = document.querySelector('[data-logout]');
 if (logoutButton) {

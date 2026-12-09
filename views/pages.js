@@ -844,6 +844,7 @@ function dashboard({ user, sessions, plan, live }) {
     <div class="dash-actions">
       <a class="btn btn-primary" href="/pair" ${canAdd ? '' : 'aria-disabled="true" data-limit="1"'}>+ ربط رقم</a>
       <button class="btn btn-ghost btn-sm" type="button" data-logout>خروج</button>
+      <button class="btn btn-ghost btn-sm danger" type="button" data-logout-all>خروج من كل الأجهزة</button>
     </div>
   </div>
 </section>
