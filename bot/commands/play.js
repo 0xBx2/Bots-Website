@@ -183,7 +183,11 @@ async function probe(bin, target) {
   ]);
   const text = res.stdout.toString().trim();
   const line = text.split('\n').filter((l) => l.trim().startsWith('{')).pop();
-  if (!line) return null;
+  if (!line) {
+    // السبب الحقيقي في اللوج بس — الرد للمستخدم ما اتغيّرش
+    console.error(`  [play] البحث فشل (${target.slice(0, 60)}) ok=${res.ok} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
+    return null;
+  }
   try {
     const meta = JSON.parse(line);
     if (!meta || !meta.webpage_url) return null;
@@ -385,6 +389,7 @@ module.exports = {
       );
 
       if (!audio.stdout.length) {
+        console.error(`  [play] التنزيل فشل ok=${audio.ok} bytes=0 stderr=${String(audio.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
         reply('الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.');
         return;
       }
