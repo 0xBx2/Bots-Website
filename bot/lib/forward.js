@@ -6,25 +6,40 @@
  * واتساب بيسمح لأي رسالة تطلع ومعاها contextInfo فيه معلومات قناة، فالرد
  * بيتعرض كأنه جاي من القناة (باسمها الحقيقي) بدل ما يبقى رد عادي.
  *
- * - الاسم بيتقرا من ميتاداتا القناة نفسها، ولو القراءة فشلت بنستخدم Haydra.
- * - القراءة بتحصل في الخلفية مرة كل ٦ ساعات، فالردود مش بتستنى نت.
- * - المفتاح: CHANNEL_FORWARD=0 بيقفل الحكاية كلها من غير ما تلمس كود.
+ * - القنوات في الماب اللي تحت: ضيف أو شيل jid من هنا وبس.
+ * - البوت بيجرّبهم بالترتيب ويستخدم أول واحدة اتقرأت ميتاداتاها صح.
+ * - الاسم بيتقرا مرة كل ٦ ساعات في الخلفية، فالردود مش بتستنى نت.
+ * - لو ولا قناة اتقرأت: بيكمل بأول واحدة في القائمة والاسم Haydra (الختم شغال،
+ *   بس بالاسم الافتراضي)، وبيعيد المحاولة كل ٥ دقايق.
+ * - CHANNEL_FORWARD=0 بيقفل الحكاية كلها، و CHANNEL_JID بيجبر قناة واحدة بس.
  */
+
+// ═══ القنوات ═══
+// ضيف أو شيل هنا. الترتيب مهم: أول واحدة بتتقرأ صح هي اللي بتتستخدم.
+const CHANNELS = [
+  '120363431621628285@newsletter',
+  '120363432885159395@newsletter',
+  '120363413103088558@newsletter',
+];
 
 const FALLBACK_NAME = 'Haydra';
 const NAME_TTL = 6 * 60 * 60 * 1000; // الاسم الصح بيتخزن ٦ ساعات
-const RETRY_TTL = 5 * 60 * 1000; // لو فشلنا، بنحاول تاني بعد ٥ دقايق
+const RETRY_TTL = 5 * 60 * 1000; // لو مفيش قناة اتقرأت، بنحاول تاني بعد ٥ دقايق
 
-/**
- * jid القناة — من .env أو القناة الافتراضية بتاعة صاحب البوت.
- * بيقبل الرقم لوحده، أو الـ jid كامل، أو لينك القناة زي ما هو مكتوب.
- */
-function channelJid() {
-  const raw = String(process.env.CHANNEL_JID || '0029Vb9pzeUJP20z0qtxvU1a@newsletter')
+/** بيقبل الرقم لوحده، أو الـ jid كامل، أو لينك القناة، ويرجّع jid نضيف */
+function normalize(jid) {
+  const raw = String(jid || '')
     .trim()
     .replace(/^https?:\/\/[^/]+\/channel\//i, '')
     .replace(/\/+$/, '');
+  if (!raw) return '';
   return raw.endsWith('@newsletter') ? raw : `${raw}@newsletter`;
+}
+
+/** القنوات اللي هنشتغل عليها — من الماب، أو قناة واحدة لو CHANNEL_JID متحدد */
+function channels() {
+  const override = String(process.env.CHANNEL_JID || '').trim();
+  return (override ? [override] : CHANNELS).map(normalize).filter(Boolean);
 }
 
 /** الخيار مفتوح؟ (افتراضي: مفتوح — CHANNEL_FORWARD=0 يقفله) */
@@ -35,72 +50,86 @@ function enabled() {
   return !['0', 'off', 'false', 'no'].includes(value);
 }
 
-// الاسم متخزن في الذاكرة: { name, at, ok }
-let cache = null;
+// القناة الشغالة دلوقتي: { jid, name, ok, at }
+let active = null;
 // القراءة اللي شغالة دلوقتي — أي حد يطلب الاسم بيلحق بيها بدل ما يفتح واحدة تانية
 let pending = null;
 
-/** اسم القناة من ميتاداتا واتساب — بيرجع { name, ok } */
-async function fetchName(sock) {
-  if (!sock || typeof sock.newsletterMetadata !== 'function') return { name: FALLBACK_NAME, ok: false };
+/** اسم قناة واحدة من ميتاداتا واتساب — null لو مش مقروء */
+async function readName(sock, jid) {
+  if (!sock || typeof sock.newsletterMetadata !== 'function') return null;
   try {
-    const meta = await sock.newsletterMetadata('jid', channelJid());
+    const meta = await sock.newsletterMetadata('jid', jid);
     const fromThread = meta && meta.thread_metadata && meta.thread_metadata.name;
     const name =
       (meta && typeof meta.name === 'string' && meta.name.trim()) ||
       (fromThread && typeof fromThread.value === 'string' && fromThread.value.trim()) ||
       '';
-    if (!name) return { name: FALLBACK_NAME, ok: false };
-    return { name, ok: true };
+    return name || null;
   } catch {
-    return { name: FALLBACK_NAME, ok: false };
+    return null;
   }
 }
 
-/** بيقرا الاسم (مرة واحدة في نفس الوقت) ويرجّع الاسم اللي في الكاش */
+/** بيجرّب القنوات بالترتيب ويرجّع أول واحدة اتقرأت */
+async function resolve(sock) {
+  const list = channels();
+  for (const jid of list) {
+    const name = await readName(sock, jid);
+    if (name) return { jid, name, ok: true };
+  }
+  return { jid: list[0] || '', name: FALLBACK_NAME, ok: false };
+}
+
+/** بيقرا القناة (مرة واحدة في نفس الوقت) ويرجّع الاسم اللي في الكاش */
 function warmUp(sock) {
   if (!enabled()) return Promise.resolve(null);
-  if (cache && Date.now() - cache.at < (cache.ok ? NAME_TTL : RETRY_TTL)) {
-    return Promise.resolve(cache.name);
-  }
+  if (!channels().length) return Promise.resolve(null);
+  if (active && Date.now() - active.at < (active.ok ? NAME_TTL : RETRY_TTL)) return Promise.resolve(active.name);
   if (pending) return pending;
 
-  pending = fetchName(sock)
+  pending = resolve(sock)
     .then((result) => {
-      cache = { name: result.name, at: Date.now(), ok: result.ok };
-      if (!result.ok) console.warn('  ⚠ مش قادر أقرا اسم قناة الردود — هستخدم Haydra');
-      return cache.name;
+      active = { ...result, at: Date.now() };
+      if (result.ok) console.log(`  ✓ قناة الردود: ${result.name} (${result.jid})`);
+      else console.warn('  ⚠ مفيش قناة اتقرأت — هستخدم الاسم Haydra لحد ما واحدة تتقرأ');
+      return result.name;
     })
-    .catch(() => (cache && cache.name) || FALLBACK_NAME)
+    .catch(() => (active && active.name) || FALLBACK_NAME)
     .finally(() => {
       pending = null;
     });
   return pending;
 }
 
-/** الاسم الحالي (من الكاش أو الافتراضي) — وبنجدد في الخلفية لو الكاش قديم */
-function nameOf(sock) {
-  if (!cache || Date.now() - cache.at >= (cache.ok ? NAME_TTL : RETRY_TTL)) {
-    warmUp(sock).catch(() => {});
-  }
-  return (cache && cache.name) || FALLBACK_NAME;
+/** القناة الحالية — ولو الكاش قديم بنجدد في الخلفية من غير ما نستنى */
+function current(sock) {
+  const list = channels();
+  if (!list.length) return null;
+  if (!active || Date.now() - active.at >= (active.ok ? NAME_TTL : RETRY_TTL)) warmUp(sock).catch(() => {});
+  return {
+    jid: (active && active.jid) || list[0],
+    name: (active && active.name) || FALLBACK_NAME,
+  };
 }
 
 /**
- * سياق الرسالة: بيتحط مع أي رد. بيرجع null لو الخيار مقفول.
+ * سياق الرسالة: بيتحط مع أي رد. بيرجع null لو الخيار مقفول أو مفيش قنوات.
  * الشكل اللي واتساب بيقراه: forwardingScore + isForwarded + معلومات القناة.
  */
 function contextFor(sock) {
   if (!enabled()) return null;
+  const channel = current(sock);
+  if (!channel) return null;
   return {
     forwardingScore: 1,
     isForwarded: true,
     forwardedNewsletterMessageInfo: {
-      newsletterJid: channelJid(),
-      newsletterName: nameOf(sock),
+      newsletterJid: channel.jid,
+      newsletterName: channel.name,
       serverMessageId: 0,
     },
   };
 }
 
-module.exports = { enabled, channelJid, contextFor, warmUp, nameOf };
+module.exports = { enabled, channels, contextFor, warmUp, current, normalize };
