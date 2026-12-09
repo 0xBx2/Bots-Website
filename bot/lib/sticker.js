@@ -26,6 +26,24 @@ function sharp() {
   return sharpLib;
 }
 
+// مكتبة تعديل الاستيكرات (node-webpmux) — بتتحمّل وقت الحاجة برضه
+let webpmuxLib;
+function webpmux() {
+  if (webpmuxLib === undefined) {
+    try {
+      webpmuxLib = require('node-webpmux');
+    } catch {
+      webpmuxLib = null;
+    }
+  }
+  return webpmuxLib;
+}
+
+/** مكتبة تعديل الاستيكرات موجودة؟ */
+function hasWebpmux() {
+  return !!webpmux();
+}
+
 /** مكتبة الصور موجودة على السيرفر؟ */
 function hasSharp() {
   return !!sharp();
@@ -110,14 +128,19 @@ function vp8xChunk(width, height) {
  * بيكتب اسم الباكدج والمؤلف جوه الاستيكر.
  * بنقرا chunks الملف ونحط EXIF بعد VP8X ونولّع علمه، وبعدها نصلّح طول RIFF.
  */
-function withPack(webp, pack, author) {
+/** EXIF واتساب: اسم الباكدج والمؤلف — ده اللي واتساب بيقراه ويعرضه */
+function packExif(pack, author) {
   const json = JSON.stringify({
     'sticker-pack-id': 'com.haydra.bot',
     'sticker-pack-name': String(pack || 'Haydra'),
-    'sticker-pack-publisher': String(author || 'haydraxbot'),
+    'sticker-pack-publisher': String(author || '0xBx2'),
     emojis: ['🙂'],
   });
-  const exif = webpChunk('EXIF', Buffer.concat([EXIF_TEMPLATE, Buffer.from(json, 'utf8')]));
+  return Buffer.concat([EXIF_TEMPLATE, Buffer.from(json, 'utf8')]);
+}
+
+function withPack(webp, pack, author) {
+  const exif = webpChunk('EXIF', packExif(pack, author));
 
   const chunks = [];
   let hasVp8x = false;
@@ -183,6 +206,35 @@ async function imageToSticker(buffer, { pack, author } = {}) {
   return { ok: true, buffer: withPack(webp, pack, author) };
 }
 
+/** سقف الاستيكر اللي بنعدّله — واتساب نفسه بيقبل لحد ميجا */
+const MAX_TAKE = 1024 * 1024;
+
+/**
+ * استيكر WebP موجود → نفس الاستيكر باسم باكدج ومؤلف جداد.
+ * بنستخدم node-webpmux عشان تكتب chunk الـ EXIF صح وتصلّح أعلام VP8X.
+ */
+async function retake(buffer, { pack, author } = {}) {
+  const lib = webpmux();
+  if (!lib) return { ok: false, error: 'محتاج مكتبة node-webpmux على السيرفر — شغّل npm install.' };
+  if (!buffer || buffer.length < 12) return { ok: false, error: 'الملف فاضي — ابعت استيكر تاني.' };
+  if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WEBP') {
+    return { ok: false, error: 'ده مش استيكر WebP — الأمر ده بيشتغل على استيكرات واتساب بس.' };
+  }
+  if (buffer.length > MAX_TAKE) return { ok: false, error: 'الاستيكر أكبر من حد واتساب (١ ميجا).' };
+
+  try {
+    const img = new lib.Image();
+    await img.load(buffer);
+    img.exif = packExif(pack, author);
+    const out = await img.save(null);
+    if (!out || !out.length) return { ok: false, error: 'مش قادر أكتب الاسم جوه الاستيكر.' };
+    if (out.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
+    return { ok: true, buffer: out };
+  } catch (err) {
+    return { ok: false, error: `مش قادر أعدّل الاستيكر: ${err.message}` };
+  }
+}
+
 /** استيكر WebP → صورة PNG (أول لقطة لو الاستيكر متحرك) */
 async function stickerToImage(buffer) {
   const lib = sharp();
@@ -196,4 +248,16 @@ async function stickerToImage(buffer) {
   }
 }
 
-module.exports = { hasSharp, quotedInfo, mediaOf, downloadQuoted, imageToSticker, stickerToImage, withPack };
+module.exports = {
+  hasSharp,
+  hasWebpmux,
+  quotedInfo,
+  mediaOf,
+  downloadQuoted,
+  imageToSticker,
+  stickerToImage,
+  withPack,
+  packExif,
+  retake,
+  MAX_TAKE,
+};

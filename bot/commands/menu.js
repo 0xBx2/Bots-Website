@@ -28,6 +28,7 @@ const ABOUT = {
   owner: 'Developer contact',
   autostatus: 'Auto status view',
   savestatus: 'Save status media',
+  take: 'Rewrite sticker pack',
   add: 'Add member',
   ava: 'Member photo',
   close: 'Admins only',
