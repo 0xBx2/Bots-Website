@@ -1,8 +1,13 @@
 'use strict';
 
+const fs = require('fs');
+const { getOwnerVideo } = require('../lib/ownerVideo');
+
 // ═══ بيانات المطوّر ═══
 // رقم الواتساب بيتقرا من BOT_OWNER في .env، فتقدر تغيّره من غير ما تلمس الكود.
 // لينك القناة: الكود اللي تحت هو اللي في آخر اللينك — غيّره لو غيّرت قناتك.
+// فيديو الكارت: حط لينكه في OWNER_VIDEO_URL في .env — لو مش موجود أو مش شغال،
+// الكارت بيتبعت لوحده من غير أي رسالة خطأ.
 const GITHUB = '0xBx2';
 const CHANNEL = '0029Vb9pzeUJP20z0qtxvU1a';
 
@@ -25,7 +30,7 @@ module.exports = {
     'اللينكات كلها إنجليزي وبخط ثابت عشان تطلع مستوية زي المنيو.',
   usage: '.owner',
   examples: ['.owner', '.المطور'],
-  async run({ reply }) {
+  async run({ sock, msg, reply }) {
     const owner = process.env.BOT_OWNER || '201042120848';
     const edge = '─'.repeat(WIDTH);
     const title = '  HAYDRA · DEVELOPER';
@@ -45,6 +50,33 @@ module.exports = {
     ];
 
     // ``` بتخلّي واتساب يعرضه بخط ثابت، فالأعمدة تفضل مستوية
-    reply(['```', ...lines, '```'].join('\n'));
+    await reply(['```', ...lines, '```'].join('\n'));
+
+    // الفيديو بعد الكارت. أي مشكلة هنا بتعدّي بصمت: الكارت كفاية.
+    await sendVideo({ sock, msg });
   },
 };
+
+/** بيبعت فيديو الكارت لو OWNER_VIDEO_URL متظبّط وشغال */
+async function sendVideo({ sock, msg }) {
+  const url = String(process.env.OWNER_VIDEO_URL || '').trim();
+  const jid = msg && msg.key ? msg.key.remoteJid : '';
+  if (!url || !jid || !sock || !sock.sendMessage) return;
+
+  let video;
+  try {
+    video = await getOwnerVideo(url);
+  } catch {
+    return;
+  }
+  if (!video || !video.ok) return;
+
+  try {
+    const media = video.buffer || fs.readFileSync(video.file);
+    await sock.sendMessage(jid, { video: media, mimetype: 'video/mp4' }, { quoted: msg });
+  } catch {
+    /* الفيديو مش عايز يتبعت — مفيش داعي نزعّل حد */
+  } finally {
+    if (video.cleanup) video.cleanup();
+  }
+}
