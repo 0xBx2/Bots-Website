@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v12-ours';
+const VERSION = 'v13-lookup';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -526,6 +526,15 @@ function recallRaw(id) {
   return (id && rawStore.get(id)) || null;
 }
 
+/** أحدث استيكر بصوت محفوظ (لو رقم الرسالة اللي في الرد مش موجود عندنا) */
+function recallRawNewest() {
+  loadRawStore();
+  const ids = [...rawStore.keys()];
+  const id = ids[ids.length - 1];
+  if (!id) return null;
+  return { id, bytes: rawStore.get(id) };
+}
+
 // ------------------------------------------------------------------ آخر إرسال
 
 /**
@@ -669,6 +678,7 @@ module.exports = {
   createStreamingSidecar,
   rememberIncoming,
   recallRaw,
+  recallRawNewest,
   saveOutgoing,
   recallOutgoing,
   rawOf,

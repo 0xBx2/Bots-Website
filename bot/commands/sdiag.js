@@ -62,8 +62,15 @@ async function summary({ sock, msg }) {
   }
   const ownRaw = node.__raw && node.__raw.length ? node.__raw : null;
   const stanzaId = (quoted.info && quoted.info.stanzaId) || null;
-  const raw = ownRaw || sound.recallRaw(stanzaId) || null;
-  const fromStore = !!raw && !ownRaw;
+  let raw = ownRaw || sound.recallRaw(stanzaId) || null;
+  let fromStore = !!raw && !ownRaw;
+  if (!raw) {
+    const newest = sound.recallRawNewest();
+    if (newest) {
+      raw = newest.bytes;
+      fromStore = true;
+    }
+  }
   if (raw && proto && raw.includes(Buffer.from([0xb2, 0x08]))) {
     try {
       const parsed = proto.Message.decode(raw);

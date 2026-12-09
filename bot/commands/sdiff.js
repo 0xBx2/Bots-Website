@@ -123,9 +123,18 @@ async function summary({ msg }) {
   if (!proto.Message.StickerMessage || !proto.Message.AudioMessage) return ['البروتوكول مش كامل.'];
 
   // الرسالة الحقيقية
-  const realRaw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
+  let realRaw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
+  let usedNote = '';
   if (!realRaw) {
-    return ['مفيش بايتات محفوظة للاستيكر ده — لازم يكون وصل للبوت بعد آخر تحديث. ابعت واحد جديد ورد عليه على طول.'];
+    // رقم الرسالة اللي في الرد مش موجود عندنا؟ بنستخدم أحدث استيكر محفوظ ونقول كده
+    const newest = sound.recallRawNewest();
+    if (newest) {
+      realRaw = newest.bytes;
+      usedNote = ` · مفيش تطابق للـ id (${stanzaId ? String(stanzaId).slice(0, 14) : 'مفيش'}) فاستخدمت أحدث محفوظ ${String(newest.id).slice(0, 14)}`;
+    }
+  }
+  if (!realRaw) {
+    return ['مفيش بايتات محفوظة لأي استيكر بصوت — لازم يكون وصل للبوت بعد آخر تحديث. ابعت واحد جديد ورد عليه على طول.'];
   }
   const real = structureOf(proto, realRaw);
   if (!real.sticker) return ['الرسالة المحفوظة مش فيها استيكر.'];
@@ -150,7 +159,7 @@ async function summary({ msg }) {
   if (!ours.sticker) return ['الرسالة اللي بعتناها مش فيها استيكر — شوف الإرسال نفسه.'];
 
   const lines = [];
-  lines.push(`SDIFF — الحقيقي ${realRaw.length} بايت · بتاعنا ${oursRaw.length} بايت (${oursSource})`);
+  lines.push(`SDIFF — الحقيقي ${realRaw.length} بايت${usedNote} · بتاعنا ${oursRaw.length} بايت (${oursSource})`);
 
   lines.push(`  الرسالة: الحقيقي ${listOf(real.top)} · بتاعنا ${listOf(ours.top)}`);
   const msgDiff = diffOf(real.top, ours.top);

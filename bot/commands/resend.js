@@ -50,7 +50,16 @@ module.exports = {
     // الرد نفسه غالبًا جاي بصورة الاستيكر بس (واتساب بيشيل الصوت)،
     // فبندور على البايتات اللي حفظناها وقت وصول الاستيكر بالـ id
     const stanzaId = (quoted.info && quoted.info.stanzaId) || null;
-    const raw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
+    let raw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
+    let usedNewest = false;
+    if (!raw || !raw.length) {
+      // مفيش تطابق للـ id؟ بنبعت أحدث استيكر محفوظ ونقول ده صريح
+      const newest = sound.recallRawNewest();
+      if (newest) {
+        raw = newest.bytes;
+        usedNewest = true;
+      }
+    }
     if (!raw || !raw.length) {
       reply('مفيش البايتات الأصلية للاستيكر ده عندي — لازم يكون وصل للبوت بعد آخر تحديث. ابعتلي استيكر بصوت جديد ورد عليه على طول.');
       return;
@@ -67,7 +76,7 @@ module.exports = {
       typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user && sock.user.id) : undefined;
     try {
       await sock.relayMessage(jid, content, { messageId });
-      reply(`اتبعت زي ما وصل بالحرف (${raw.length} بايت) · ${sound.VERSION}`);
+      reply(`اتبعت زي ما وصل بالحرف (${raw.length} بايت)${usedNewest ? ' — مفيش تطابق للـ id فبعت أحدث استيكر محفوظ' : ''} · ${sound.VERSION}`);
     } catch (err) {
       reply(`مش قادر أبعته: ${String(err.message || '').slice(0, 120)}`);
     }
