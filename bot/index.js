@@ -18,6 +18,7 @@ const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
 const { PLANS, meetsPlan } = require('../lib/plans');
+const forward = require('./lib/forward');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -303,6 +304,8 @@ async function start() {
           failures.delete(session.id);
           console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
           status.markConnected(session.id, session.phone);
+          // نجيب اسم القناة في الخلفية مرة واحدة عشان الردود ما تستناش نت
+          forward.warmUp(sock).catch(() => {});
         }
         if (update.connection === 'close') {
           const code =
@@ -468,8 +471,12 @@ async function start() {
             // مفيش رد يبدأ بالبادئة: لو رجع للبوت ما يبقاش أمر ونبدأ سلسلة
             const text = String(body == null ? '' : body);
             const safe = text.startsWith(PREFIX) ? '\u200b' + text : text;
+            // سياق القناة (لو CHANNEL_FORWARD مفتوح) بيتحط هنا مرة واحدة،
+            // فكل الأوامر — المنيو وغيره — بتاخده من غير ما تلمس أي ملف أمر.
+            const contextInfo = forward.contextFor(sock);
+            const payload = contextInfo ? { text: safe, contextInfo } : { text: safe };
             return sock
-              .sendMessage(jid, { text: safe }, { quoted: msg })
+              .sendMessage(jid, payload, { quoted: msg })
               .then((sent) => {
                 rememberSent(sent);
                 return sent;
