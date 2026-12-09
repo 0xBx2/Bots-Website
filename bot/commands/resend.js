@@ -11,6 +11,7 @@
 
 const { quotedInfo } = require('../lib/sticker');
 const sound = require('../lib/soundsticker');
+const { requireOwner } = require('../lib/owner-guard');
 
 module.exports = {
   name: 'resend',
@@ -23,8 +24,11 @@ module.exports = {
     'ولو فشلت برضه، يبقى المشكلة في التطبيق أو الحساب.',
   usage: '.resend (رد على استيكر بصوت)',
   examples: ['.resend'],
-  async run({ sock, msg, reply }) {
+  async run({ sock, msg, reply, session, fromSelf }) {
+    // بيبعت بايتات رسالة حقيقية — لصاحب البوت بس
+    if (!requireOwner({ fromSelf }, reply)) return;
     const jid = msg.key.remoteJid;
+    const scope = sound.scopeOf({ session, msg });
     const quoted = quotedInfo(msg);
     const node = quoted && quoted.node;
     if (!node) {
@@ -50,11 +54,11 @@ module.exports = {
     // الرد نفسه غالبًا جاي بصورة الاستيكر بس (واتساب بيشيل الصوت)،
     // فبندور على البايتات اللي حفظناها وقت وصول الاستيكر بالـ id
     const stanzaId = (quoted.info && quoted.info.stanzaId) || null;
-    let raw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
+    let raw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId, scope);
     let usedNewest = false;
     if (!raw || !raw.length) {
       // مفيش تطابق للـ id؟ بنبعت أحدث استيكر محفوظ ونقول ده صريح
-      const newest = sound.recallRawNewest();
+      const newest = sound.recallRawNewest(scope);
       if (newest) {
         raw = newest.bytes;
         usedNewest = true;

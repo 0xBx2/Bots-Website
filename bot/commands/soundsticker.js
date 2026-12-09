@@ -62,11 +62,13 @@ module.exports = {
     'الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).',
   usage: '.soundsticker (رد على فيديو أو صورة أو صوت) [الباكدج | المؤلف]',
   examples: ['.soundsticker', '.soundsticker باكدج حَيدرة | 0xBx2'],
-  async run({ sock, msg, args, reply }) {
+  async run({ sock, msg, args, reply, session }) {
     // اسم الباكدج والمؤلف زي .sticker بالحرف: Haydra / 0xBx2، وأي اسم يكتبه بيتاخد
     const { pack, author } = splitPack((args || []).join(' '));
     const jid = msg.key.remoteJid;
+    const scope = sound.scopeOf({ session, msg });
     const quoted = quotedInfo(msg);
+    // «مشاهدة مرة واحدة» مش بتدخل مسار استيكر الصوت خالص
 
     let imageBuffer = null;
     let imageKind = null;
@@ -196,13 +198,6 @@ module.exports = {
       if (typeof sock.relayMessage !== 'function') {
         reply('نسخة المكتبة مفيهاش relayMessage، فاستيكر الصوت مش هيتبعت. باقي الاستيكرات شغالة عادي.');
         return;
-      }
-      // بنحفظ البايتات اللي هتتبعت بالظبط قبل الإرسال، عشان .sdiff يقدر
-      // يقارنها برسالة حقيقية ويشوف إحنا بعتنا إيه فعلًا
-      try {
-        sound.saveOutgoing(proto.Message.encode(content).finish(), { jid });
-      } catch {
-        /* مش مشكلة — المقارنة بس */
       }
       try {
         await sock.relayMessage(jid, content, { messageId: message.key.id });

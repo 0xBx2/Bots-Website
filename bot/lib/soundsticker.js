@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v14-stest';
+const VERSION = 'v15-scope';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -187,67 +187,6 @@ const tag = (field, wire) => varint((field << 3) | wire);
 const varintField = (field, value) => Buffer.concat([tag(field, 0), varint(value)]);
 const bytesField = (field, payload) => Buffer.concat([tag(field, 2), varint(payload.length), payload]);
 
-/**
- * كل الحقول اللي في رسالة protobuf خام: الرقم والنوع والطول.
- * مستخدمة في أمر التشخيص .sdiag عشان نشوف الحقول الغريبة اللي البروتوكول عندنا مش عارفه.
- */
-function scanFields(buffer) {
-  const out = [];
-  if (!buffer || !buffer.length) return out;
-  let pos = 0;
-  while (pos < buffer.length) {
-    let shift = 0;
-    let key = 0;
-    let byte;
-    do {
-      if (pos >= buffer.length) return out;
-      byte = buffer[pos];
-      pos += 1;
-      key += (byte & 0x7f) * 2 ** shift;
-      shift += 7;
-    } while (byte & 0x80);
-    const field = Math.floor(key / 8);
-    const wire = key & 7;
-    if (wire === 0) {
-      let value = 0;
-      let scale = 1;
-      do {
-        if (pos >= buffer.length) return out;
-        byte = buffer[pos];
-        pos += 1;
-        value += (byte & 0x7f) * scale;
-        scale *= 128;
-      } while (byte & 0x80);
-      out.push({ field, wire, value });
-    } else if (wire === 2) {
-      let len = 0;
-      shift = 0;
-      do {
-        if (pos >= buffer.length) return out;
-        byte = buffer[pos];
-        pos += 1;
-        len += (byte & 0x7f) * 2 ** shift;
-        shift += 7;
-      } while (byte & 0x80);
-      const start = pos;
-      pos += len;
-      if (pos > buffer.length) return out;
-      out.push({ field, wire, len, bytes: buffer.subarray(start, pos) });
-    } else if (wire === 5) {
-      if (pos + 4 > buffer.length) return out;
-      out.push({ field, wire, len: 4, bytes: buffer.subarray(pos, pos + 4) });
-      pos += 4;
-    } else if (wire === 1) {
-      if (pos + 8 > buffer.length) return out;
-      out.push({ field, wire, len: 8, bytes: buffer.subarray(pos, pos + 8) });
-      pos += 8;
-    } else {
-      return out;
-    }
-  }
-  return out;
-}
-
 /** بيدوّر على حقل معيّن في رسالة protobuf خام ويرجّع بياناته */
 function scanField(buffer, wanted) {
   let pos = 0;
@@ -414,34 +353,12 @@ function installHooks(proto) {
     const message = originalDecode.call(this, buffer, length);
     try {
       const view = buffer && buffer.length !== undefined ? buffer : null;
-      if (view) {
-        // بنسيب قائمة حقول الرسالة الخام عشان أمر .sdiag يعرضها
-        message.__fields = scanFields(length === undefined ? view : view.subarray(0, length));
-        const stickerField = message.__fields.find((f) => f.field === 26 && f.wire === 2);
-        if (stickerField && message.stickerMessage) {
-          message.stickerMessage.__fields = scanFields(stickerField.bytes);
-          const audioField = message.stickerMessage.__fields.find((f) => f.field === 26 && f.wire === 2);
-          if (audioField && message.stickerMessage.audioMessage) {
-            message.stickerMessage.audioMessage.__fields = scanFields(audioField.bytes);
-          }
-        }
-      }
       const found = scanField(buffer, 134);
       if (found && found.value) {
         // بنحفظ بايتات الرسالة الأصلية عشان أمر .resend يبعتها زي ما وصلت
         if (view) message.__raw = Buffer.from(length === undefined ? view : view.subarray(0, length));
         const envelope = readEnvelope(proto, found.value);
-        if (envelope) {
-          message.audioStickerMessage = envelope;
-          const inner = envelope.message && envelope.message.stickerMessage;
-          if (inner) {
-            const innerField = scanField(found.value, 1);
-            const msgField = innerField ? scanField(innerField.value, 26) : null;
-            if (msgField) inner.__fields = scanFields(msgField.value);
-            const audioField = msgField ? scanField(msgField.value, 26) : null;
-            if (audioField && inner.audioMessage) inner.audioMessage.__fields = scanFields(audioField.value);
-          }
-        }
+        if (envelope) message.audioStickerMessage = envelope;
       }
     } catch {
       /* لو الحقل مش مفهوم نسيب الرسالة زي ما هي */
@@ -458,22 +375,53 @@ function installHooks(proto) {
 /**
  * واتساب لما حد يرد على استيكر بصوت، بيحط في الرد صورة الاستيكر بس من غير الصوت
  * (الحقل ١٣٤ بيتشال). فبنحفظ بايتات كل استيكر بصوت بيوصل، مربوطة برقم الرسالة،
- * و.sdiag و.resend بيدوروا عليها بالرقم ده لو الرد مفيهوش الصوت.
+ * و.resend بيدور عليها بالرقم ده لو الرد مفيهوش الصوت.
  */
-const RAW_MAX = 100;
+const RAW_PER_CHAT = 20; // أقصى عدد استيكرات محفوظة في الشات الواحد
+const RAW_MAX_CHATS = 200; // أقصى عدد شاتات محفوظة في الملف
 const RAW_FILE = path.join(__dirname, '..', '..', 'data', 'sound-stickers.json');
-const rawStore = new Map(); // رقم الرسالة → بايتات
+
+/**
+ * البايتات بتتحفظ مربوطة بـ (الجلسة + الشات + رقم الرسالة). مفيش أي مفتاح عام:
+ * استيكر شات ما بيتقراش من شات تاني، واستيكر رقم ما بيتقراش من رقم تاني.
+ */
+const rawStore = new Map(); // "session|chat" → Map(رقم الرسالة → بايتات)
 let rawLoaded = false;
+
+/** مفتاح التخزين من النطاق — من غير نطاق كامل بيرجّع null (مش بنحفظ ولا بنقرا) */
+function scopeKey(scope) {
+  const session = scope && (scope.session || scope.sessionId);
+  const chat = scope && (scope.chat || scope.jid);
+  if (!session || !chat) return null;
+  return `${String(session)}|${String(chat)}`;
+}
+
+/** النطاق من سياق الأمر: الجلسة + الشات */
+function scopeOf(ctx) {
+  const msg = ctx && ctx.msg;
+  const session = ctx && ctx.session;
+  return {
+    session: session && (session.id || session),
+    chat: msg && msg.key && msg.key.remoteJid,
+  };
+}
 
 function loadRawStore() {
   if (rawLoaded) return;
   rawLoaded = true;
   try {
     const saved = JSON.parse(fs.readFileSync(RAW_FILE, 'utf8'));
-    if (Array.isArray(saved)) {
-      for (const [id, b64] of saved) {
-        if (id && typeof b64 === 'string') rawStore.set(id, Buffer.from(b64, 'base64'));
+    // الشكل القديم كان مصفوفة عامة (من غير جلسة ولا شات) — مش بنستخدمه
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return;
+    for (const [key, list] of Object.entries(saved)) {
+      if (!key.includes('|') || !Array.isArray(list)) continue;
+      const map = new Map();
+      for (const item of list) {
+        if (!Array.isArray(item)) continue;
+        const [id, b64] = item;
+        if (id && typeof b64 === 'string') map.set(id, Buffer.from(b64, 'base64'));
       }
+      if (map.size) rawStore.set(key, map);
     }
   } catch {
     /* لسه مفيش ملف */
@@ -483,7 +431,11 @@ function loadRawStore() {
 function saveRawStore() {
   try {
     fs.mkdirSync(path.dirname(RAW_FILE), { recursive: true });
-    const data = [...rawStore].map(([id, buf]) => [id, buf.toString('base64')]);
+    const data = {};
+    for (const [key, map] of rawStore) {
+      if (!map.size) continue;
+      data[key] = [...map].map(([id, buf]) => [id, buf.toString('base64')]);
+    }
     fs.writeFileSync(RAW_FILE, JSON.stringify(data));
   } catch {
     /* مش مشكلة — بيفضل في الذاكرة */
@@ -505,185 +457,54 @@ function rawOf(message) {
   return null;
 }
 
-/** بيتنادى على كل رسالة واصلة: لو دي استيكر بصوت بيحفظ بايتاتها بالـ id */
-function rememberIncoming(msg) {
+/**
+ * بيتنادى على كل رسالة واصلة: لو دي استيكر بصوت بيحفظ بايتاتها بالـ id،
+ * جوه نطاق الجلسة والشات بس.
+ */
+function rememberIncoming(msg, scope) {
+  const key = scopeKey(scope);
+  if (!key) return false; // من غير نطاق واضح مش بنحفظ أي حاجة
   loadRawStore();
   const id = msg && msg.key && msg.key.id;
   const raw = rawOf(msg && msg.message);
   if (!id || !raw || !raw.length) return false;
   if (!raw.includes(SOUND_TAG)) return false;
   if (!scanField(raw, 134)) return false;
-  rawStore.delete(id);
-  rawStore.set(id, Buffer.from(raw));
-  while (rawStore.size > RAW_MAX) rawStore.delete(rawStore.keys().next().value);
+  let map = rawStore.get(key);
+  if (!map) {
+    map = new Map();
+    rawStore.set(key, map);
+  }
+  map.delete(id);
+  map.set(id, Buffer.from(raw));
+  while (map.size > RAW_PER_CHAT) map.delete(map.keys().next().value);
+  while (rawStore.size > RAW_MAX_CHATS) rawStore.delete(rawStore.keys().next().value);
   saveRawStore();
   return true;
 }
 
-/** بايتات استيكر بصوت وصل قبل كده، برقم الرسالة */
-function recallRaw(id) {
+/** بايتات استيكر بصوت وصل قبل كده في نفس الجلسة ونفس الشات، برقم الرسالة */
+function recallRaw(id, scope) {
+  const key = scopeKey(scope);
+  if (!key) return null;
   loadRawStore();
-  return (id && rawStore.get(id)) || null;
+  const map = rawStore.get(key);
+  return (id && map && map.get(id)) || null;
 }
 
-/** أحدث استيكر بصوت محفوظ (لو رقم الرسالة اللي في الرد مش موجود عندنا) */
-function recallRawNewest() {
+/**
+ * أحدث استيكر بصوت محفوظ — في نفس الجلسة ونفس الشات بس.
+ * (لو رقم الرسالة اللي في الرد مش موجود عندنا)
+ */
+function recallRawNewest(scope) {
+  const key = scopeKey(scope);
+  if (!key) return null;
   loadRawStore();
-  const ids = [...rawStore.keys()];
+  const map = rawStore.get(key);
+  if (!map || !map.size) return null;
+  const ids = [...map.keys()];
   const id = ids[ids.length - 1];
-  if (!id) return null;
-  return { id, bytes: rawStore.get(id) };
-}
-
-// ------------------------------------------------------ تبديل الميديا (تجارب)
-
-/**
- * حقول «مرجع الرفع» في الاستيكر والصوت — الحقول اللي بتقول للموبايل الملف
- * فين على السيرفر وإزاي يفكّه. دي بالظبط اللي بنبدّلها في تجارب .stest.
- */
-const STICKER_MEDIA_FIELDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-const AUDIO_MEDIA_FIELDS = [1, 2, 3, 4, 7, 8, 9, 10, 18, 19];
-
-/** خريطة الحقول: رقم الحقل → بايتاته زي ما هي (أول ظهور) */
-function fieldMap(bytes) {
-  const map = new Map();
-  for (const f of scanFields(bytes)) {
-    if (map.has(f.field)) continue;
-    if (f.wire === 0) map.set(f.field, varintField(f.field, f.value));
-    else if (f.bytes) map.set(f.field, Buffer.concat([tag(f.field, f.wire), varint(f.bytes.length), f.bytes]));
-  }
-  return map;
-}
-
-function pickFields(map, numbers) {
-  const out = new Map();
-  for (const n of numbers) if (map.has(n)) out.set(n, map.get(n));
-  return out;
-}
-
-/** بيعيد بناء رسالة خام زي ما هي، بس الحقول اللي في الخريطة بتتحط ببايتات غيرها */
-function rewriteFields(buffer, replacements) {
-  const out = [];
-  const used = new Set();
-  for (const f of scanFields(buffer)) {
-    const rep = replacements.get(f.field);
-    if (rep && !used.has(f.field)) {
-      used.add(f.field);
-      out.push(rep);
-      continue;
-    }
-    if (f.wire === 0) out.push(varintField(f.field, f.value));
-    else if (f.bytes) out.push(Buffer.concat([tag(f.field, f.wire), varint(f.bytes.length), f.bytes]));
-    else throw new Error(`حقل ${f.field} في الرسالة مش مفهوم.`);
-  }
-  for (const [field, rep] of replacements) {
-    if (rep && !used.has(field)) out.push(rep);
-  }
-  return Buffer.concat(out);
-}
-
-/** مستويات الرسالة الخام: الحقل ١٣٤ ← Message ← stickerMessage ← الصوت */
-function layersOf(raw) {
-  const top = scanFields(raw);
-  const wrapper = top.find((f) => f.field === 134 && f.wire === 2);
-  const inner = wrapper ? scanFields(wrapper.bytes).find((f) => f.field === 1 && f.wire === 2) : null;
-  const sticker = inner ? scanFields(inner.bytes).find((f) => f.field === 26 && f.wire === 2) : null;
-  const stickerFields = sticker ? scanFields(sticker.bytes) : [];
-  const audio = stickerFields.find((f) => f.field === 26 && f.wire === 2) || null;
-  return { wrapper, inner, sticker, stickerFields, audio };
-}
-
-/** مرجع ميديا الاستيكر والصوت في رسالة خام (اللي إحنا رفعناه أو اللي وصلنا) */
-function mediaRefsOf(raw) {
-  const layers = layersOf(raw);
-  if (!layers.sticker) return null;
-  return {
-    sticker: pickFields(fieldMap(layers.sticker.bytes), STICKER_MEDIA_FIELDS),
-    audio: layers.audio ? pickFields(fieldMap(layers.audio.bytes), AUDIO_MEDIA_FIELDS) : new Map(),
-  };
-}
-
-/**
- * بياخد بايتات استيكر بصوت حقيقي، وبيبدّل مرجع ميديا الاستيكر و/أو الصوت
- * بمرجع بتاعنا — وباقي الرسالة زي ما هي بالحرف.
- * { sticker, audio } = خرائط من mediaRefsOf، وأي واحدة null معناها «سيبها زي ما هي».
- */
-function swapMedia(raw, { sticker, audio } = {}) {
-  const layers = layersOf(raw);
-  if (!layers.sticker) return { ok: false, error: 'الرسالة المحفوظة مش فيها استيكر بصوت.' };
-  if (!layers.audio) return { ok: false, error: 'الرسالة المحفوظة مش فيها صوت جوه الاستيكر.' };
-
-  const stickerMap = sticker || new Map();
-  const audioMap = audio || new Map();
-  if (sticker && !stickerMap.size) return { ok: false, error: 'مفيش مرجع ميديا استيكر عندنا نبدّله.' };
-  if (audio && !audioMap.size) return { ok: false, error: 'مفيش مرجع ميديا صوت عندنا نبدّله.' };
-
-  const stickerBytes = rewriteFields(layers.sticker.bytes, stickerMap);
-  const audioBytes = rewriteFields(layers.audio.bytes, audioMap);
-  const stickerWithAudio = rewriteFields(stickerBytes, new Map([[26, bytesField(26, audioBytes)]]));
-  const innerBytes = rewriteFields(layers.inner.bytes, new Map([[26, bytesField(26, stickerWithAudio)]]));
-  const envelope = bytesField(1, innerBytes);
-  const out = rewriteFields(raw, new Map([[134, bytesField(134, envelope)]]));
-  return { ok: true, raw: out, stickerBytes: stickerWithAudio, audioBytes };
-}
-
-// ------------------------------------------------------------ نتايج التجارب
-
-const TEST_FILE = path.join(__dirname, '..', '..', 'data', 'stest.json');
-
-/** نتيجة تجربة .stest — عشان .sdiff يعرضها */
-function saveTest(name, result) {
-  try {
-    const all = recallTests();
-    all[String(name).toUpperCase()] = { at: Date.now(), ...result };
-    fs.mkdirSync(path.dirname(TEST_FILE), { recursive: true });
-    fs.writeFileSync(TEST_FILE, JSON.stringify(all));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function recallTests() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(TEST_FILE, 'utf8'));
-    return saved && typeof saved === 'object' ? saved : {};
-  } catch {
-    return {};
-  }
-}
-
-// ------------------------------------------------------------------ آخر إرسال
-
-/**
- * بنحفظ بايتات آخر استيكر بصوت بعتناه بالظبط (وقت الإرسال، بعد التشفير الصح
- * وقبل ما المكتبة تبعتها) عشان نقدر نقارنها برسالة حقيقية ونشوف إحنا بعتنا إيه.
- */
-const OUT_FILE = path.join(__dirname, '..', '..', 'data', 'last-sound-sticker.json');
-
-function saveOutgoing(bytes, extra = {}) {
-  try {
-    fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
-    fs.writeFileSync(
-      OUT_FILE,
-      JSON.stringify({ at: Date.now(), bytes: Buffer.from(bytes).toString('base64'), ...extra })
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function recallOutgoing() {
-  try {
-    const saved = JSON.parse(fs.readFileSync(OUT_FILE, 'utf8'));
-    if (saved && saved.bytes) {
-      return { at: saved.at || 0, bytes: Buffer.from(saved.bytes, 'base64'), jid: saved.jid || null };
-    }
-  } catch {
-    /* لسه مفيش إرسال */
-  }
-  return null;
+  return { id, bytes: map.get(id) };
 }
 
 /** الـ hook راكب فعلاً على النسخة دي؟ */
@@ -797,20 +618,10 @@ module.exports = {
   rememberIncoming,
   recallRaw,
   recallRawNewest,
-  STICKER_MEDIA_FIELDS,
-  AUDIO_MEDIA_FIELDS,
-  fieldMap,
-  rewriteFields,
-  layersOf,
-  mediaRefsOf,
-  swapMedia,
-  saveTest,
-  recallTests,
-  saveOutgoing,
-  recallOutgoing,
+  scopeOf,
+  scopeKey,
   rawOf,
   SOUND_STICKER_BYTES,
   soundHash,
   scanField,
-  scanFields,
 };

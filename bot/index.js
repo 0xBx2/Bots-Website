@@ -477,15 +477,12 @@ async function start() {
         for (const msg of messages) {
           if (!msg.message || !msg.key) continue;
 
-          // استيكر بصوت وصل؟ بنحفظ بايتاته برقم الرسالة — الردود بعد كده
-          // بتيجي بصورة الاستيكر بس من غير الصوت، و.sdiag و.resend بيلاقوها بالرقم ده
+          // استيكر بصوت وصل؟ بنحفظ بايتاته بالرقم جوه الجلسة والشات عشان .resend
+          // يقدر يبعته زي ما وصل — الردود بتيجي بصورة الاستيكر بس من غير الصوت
           try {
-            if (soundSticker.rememberIncoming(msg)) {
-              const saved = soundSticker.recallRaw(msg.key.id);
-              console.log(`  استيكر بصوت وصل: ${msg.key.id} — اتحفظت ${saved ? saved.length : 0} بايت`);
-            }
-          } catch (err) {
-            console.log('  ⚠ مش قادر أحفظ بايتات استيكر بصوت:', err.message);
+            soundSticker.rememberIncoming(msg, { session: session.id, chat: msg.key.remoteJid });
+          } catch {
+            /* مش مشكلة: .resend بيقول إن مفيش بايتات لو الحفظ فشل */
           }
           const jid = msg.key.remoteJid;
           if (!jid) continue;
