@@ -14,7 +14,7 @@ module.exports = {
   category: 'أدوات',
   description: 'يغيّر العلامة المائية في الكروت',
   detail:
-    'اكتب .setwm والنص، أو .setwm off (أو none) عشان تشيل العلامة خالص، أو .setwm reset عشان ترجع «حَيدرة». ' +
+    'اكتب .setwm والنص، أو .setwm off (أو none) عشان تشيل العلامة خالص، أو .setwm reset عشان ترجع للافتراضي (من غير علامة). ' +
     'العلامة بتظهر في كروت .q وفي استيكر النص .attp.',
   usage: '.setwm النص / .setwm off / .setwm reset',
   examples: ['.setwm @0xBx2', '.setwm off', '.setwm reset'],
@@ -41,7 +41,14 @@ module.exports = {
       return;
     }
 
-    const value = lower === 'reset' ? 'حَيدرة' : text.slice(0, 40);
+    // reset بيرجّع الافتراضي — والافتراضي دلوقتي إن مفيش علامة
+    if (lower === 'reset') {
+      prefs.patch(sid, { watermark: '' });
+      reply('رجّعت العلامة للافتراضي — مفيش علامة.');
+      return;
+    }
+
+    const value = text.slice(0, 40);
     prefs.patch(sid, { watermark: value });
     reply(`العلامة بقت: ${value}`);
   },
