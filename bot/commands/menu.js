@@ -1,6 +1,21 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const prefs = require('../lib/prefs');
+
+// كارت المنيو (صورة) — لو الملف مش موجود بنبعت النص بس زي الأول بالظبط
+const CARD_FILE = path.join(__dirname, '..', '..', 'assets', 'menu-card.png');
+const MAX_CAPTION = 1024; // حد الكابشن في واتساب
+
+function readCard() {
+  try {
+    const buffer = fs.readFileSync(CARD_FILE);
+    return buffer.length > 0 ? buffer : null;
+  } catch {
+    return null;
+  }
+}
 
 // أسماء الأقسام بالإنجليزي — الأقسام نفسها بتتقرا من ملفات الأوامر،
 // فأي قسم جديد بيظهر باسمه زي ما هو بدل ما يختفي.
@@ -186,6 +201,17 @@ module.exports = {
     lines.push(`  ${FOOTER}`);
 
     // ``` بتخلّي واتساب يعرضه بخط ثابت، فالأعمدة تفضل مستوية
-    reply(['```', ...lines, '```'].join('\n'));
+    const text = ['```', ...lines, '```'].join('\n');
+    const card = readCard();
+
+    // مفيش صورة؟ النص لوحده زي ما كان بالظبط
+    if (!card) return reply(text);
+
+    // النص بيدخل كابشن؟ رسالة واحدة: الصورة + النص
+    if (text.length <= MAX_CAPTION) return reply(text, { image: card });
+
+    // النص أطول من حد الكابشن في واتساب: الصورة بكابشن قصير، وبعدها النص كما هو
+    await reply(`${total} أمر في ${groups.length} أقسام — القائمة تحت.`, { image: card });
+    return reply(text);
   },
 };

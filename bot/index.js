@@ -609,14 +609,19 @@ async function start() {
 
           // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
           // بدل ما يبقى unhandled rejection يوقّع العملية
-          const reply = (body) => {
+          const reply = (body, options = {}) => {
             // مفيش رد يبدأ بالبادئة: لو رجع للبوت ما يبقاش أمر ونبدأ سلسلة
             const text = String(body == null ? '' : body);
             const safe = text.startsWith(PREFIX) ? '\u200b' + text : text;
             // سياق القناة (لو CHANNEL_FORWARD مفتوح) بيتحط هنا مرة واحدة،
             // فكل الأوامر — المنيو وغيره — بتاخده من غير ما تلمس أي ملف أمر.
             const contextInfo = forward.contextFor(sock);
-            const payload = contextInfo ? { text: safe, contextInfo } : { text: safe };
+            // أمر بيرد بصورة (المنيو): النص بيبقى الكابشن بتاعها
+            const payload = options.image
+              ? { image: options.image, caption: safe, ...(contextInfo ? { contextInfo } : {}) }
+              : contextInfo
+                ? { text: safe, contextInfo }
+                : { text: safe };
             return sock
               .sendMessage(jid, payload, { quoted: msg })
               .then((sent) => {
