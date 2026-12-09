@@ -173,4 +173,18 @@ function contextFor(sock) {
   };
 }
 
-module.exports = { enabled, channels, contextFor, warmUp, current, normalize, cleanName, nameFromMeta, CHANNELS };
+/**
+ * سياق الميديا: الردود النصية بتاخد سياق القناة من `reply` في index.js،
+ * لكن الفيديو والاستيكر والصورة بيتبعتوا بـ sendMessage على طول — من غير
+ * الدالة دي بيطلعوا من غير شارة «معاد توجيهه من القناة».
+ * بيرجّع نفس الـ content لو مش ميديا أو لو فيه سياق بالفعل.
+ */
+function mediaContext(content, sock) {
+  if (!content || typeof content !== 'object') return content;
+  const isMedia = ['video', 'image', 'sticker', 'audio', 'document'].some((key) => content[key]);
+  if (!isMedia || content.contextInfo) return content;
+  const contextInfo = contextFor(sock);
+  return contextInfo ? { ...content, contextInfo } : content;
+}
+
+module.exports = { enabled, channels, contextFor, mediaContext, warmUp, current, normalize, cleanName, nameFromMeta, CHANNELS };

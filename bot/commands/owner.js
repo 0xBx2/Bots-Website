@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const { getOwnerVideo } = require('../lib/ownerVideo');
+const forward = require('../lib/forward');
 
 // ═══ بيانات المطوّر ═══
 // رقم الواتساب بيتقرا من BOT_OWNER في .env، فتقدر تغيّره من غير ما تلمس الكود.
@@ -59,26 +60,15 @@ module.exports = {
   },
 };
 
-/** كابشن الفيديو: نفس ستايل الكارت ومختصر عشان بيقعد تحت الفيديو */
+/**
+ * كابشن الفيديو: سطر واحد بس.
+ * زمان كان نسخة مصغّرة من الكارت، فالكارت كان بيبان مرتين ورا بعض — مرة
+ * كرسالة ومرة كابشن على الفيديو. الكارت هو الرد الوحيد، والفيديو كابسنه سطر.
+ */
 function videoCaption() {
   const custom = String(process.env.OWNER_VIDEO_CAPTION || '').trim();
   if (custom) return custom.slice(0, CAPTION_LIMIT);
-
-  const edge = '─'.repeat(WIDTH);
-  const title = '  HAYDRA · DEVELOPER';
-  return [
-    '```',
-    `┌${edge}┐`,
-    `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
-    `└${edge}┘`,
-    '',
-    '  Bot by Haydra',
-    row('GitHub', `github.com/${GITHUB}`),
-    '',
-    edge,
-    `  ${FOOTER}`,
-    '```',
-  ].join('\n');
+  return `${FOOTER} · github.com/${GITHUB}`;
 }
 
 /** بيبعت فيديو الكارت لو OWNER_VIDEO_URL متظبّط وشغال */
@@ -97,7 +87,9 @@ async function sendVideo({ sock, msg }) {
 
   try {
     const media = video.buffer || fs.readFileSync(video.file);
-    await sock.sendMessage(jid, { video: media, mimetype: 'video/mp4', caption: videoCaption() }, { quoted: msg });
+    // سياق القناة على الفيديو كمان، وإلا الشارة بتطلع على الكارت بس
+    const content = forward.mediaContext({ video: media, mimetype: 'video/mp4', caption: videoCaption() }, sock);
+    await sock.sendMessage(jid, content, { quoted: msg });
   } catch {
     /* الفيديو مش عايز يتبعت — مفيش داعي نزعّل حد */
   } finally {
