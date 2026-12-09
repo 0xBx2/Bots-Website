@@ -241,7 +241,7 @@ async function start() {
         version,
         printQRInTerminal: false,
         // نفس الهوية المحفوظة للجلسة — زي اللي الموقع قدّمها وقت الاقتران
-        browser: resolveBrowser({ dir, Browsers, onWarn: (msg) => console.warn('  ⚠', msg) }),
+        browser: resolveBrowser({ dir, phase: 'connect', Browsers, onWarn: (msg) => console.warn('  ⚠', msg) }),
       });
 
       entry.sock = sock;

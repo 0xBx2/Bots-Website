@@ -51,7 +51,7 @@ async function main() {
       auth: state,
       version,
       printQRInTerminal: false,
-      browser: resolveBrowser({ dir, Browsers, onWarn: (msg) => console.warn(msg) }),
+      browser: resolveBrowser({ dir, phase: 'connect', Browsers, onWarn: (msg) => console.warn(msg) }),
     });
 
     sock.ev.on('creds.update', saveCreds);
