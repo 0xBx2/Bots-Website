@@ -125,6 +125,23 @@ function vp8xChunk(width, height) {
 }
 
 /**
+ * الاستيكر متحرك فعلاً ولا ساكن؟ بنقرا chunks الملف: ANIM/ANMF معناها فيه فريمات.
+ * ليه ده مهم: واتساب بيعتمد على العلم اللي في الرسالة، ولو العلم مش مطابق للملف
+ * الموبايل بيقول "Couldn't download sticker".
+ */
+function webpIsAnimated(webp) {
+  if (!webp || webp.length < 12) return false;
+  let offset = 12; // بعد RIFF + الطول + WEBP
+  while (offset + 8 <= webp.length) {
+    const type = webp.toString('ascii', offset, offset + 4);
+    const length = webp.readUInt32LE(offset + 4);
+    if (type === 'ANIM' || type === 'ANMF') return true;
+    offset += 8 + length + (length % 2);
+  }
+  return false;
+}
+
+/**
  * بيكتب اسم الباكدج والمؤلف جوه الاستيكر.
  * بنقرا chunks الملف ونحط EXIF بعد VP8X ونولّع علمه، وبعدها نصلّح طول RIFF.
  */
@@ -234,39 +251,38 @@ async function imageToSticker(buffer, { pack, author, extra, fit = 'contain', bl
  * فيديو → استيكر متحرك (WebP متحرك ٥١٢×٥١٢، أول ٣ ثواني).
  * محتاج ffmpeg على السيرفر.
  */
-async function videoToSticker(buffer, { pack, author, extra, seconds = 3, fps = 10 } = {}) {
+async function videoToSticker(buffer, { pack, author, extra, seconds = 3, fps = 10, quality = 60, maxBytes = MAX_STICKER } = {}) {
   const sound = require('./soundsticker');
   if (!sound.hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أحوّل الفيديو لاستيكر.' };
   if (!buffer || !buffer.length) return { ok: false, error: 'مفيش فيديو أشتغل عليه.' };
-  const filter =
-    `fps=${fps},scale=${SIDE}:${SIDE}:force_original_aspect_ratio=decrease,` +
-    `pad=${SIDE}:${SIDE}:(ow-iw)/2:(oh-ih)/2:color=#00000000`;
+
+  // الفريمات بتتحفظ زي ما هي (libwebp_anim) — مفيش أي تفليح هنا
+  const build = async (useFps, useQuality) => {
+    const filter =
+      `fps=${useFps},scale=${SIDE}:${SIDE}:force_original_aspect_ratio=decrease,` +
+      `pad=${SIDE}:${SIDE}:(ow-iw)/2:(oh-ih)/2:color=#00000000`;
+    // الملف المؤقت مش pipe:0 — mp4 محتاج مكان يقدر يقرا منه (seek)
+    const { stdout } = await sound.runOnFile(
+      ['-hide_banner', '-loglevel', 'error', '-i', '%IN%', '-t', String(seconds), '-vf', filter, '-loop', '0',
+       '-c:v', 'libwebp_anim', '-q:v', String(useQuality), '-f', 'webp', 'pipe:1'],
+      buffer,
+      '.mp4'
+    );
+    return stdout;
+  };
+
   let webp;
   try {
-    const { stdout } = await sound.runFfmpeg(
-      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seconds), '-vf', filter, '-loop', '0',
-       '-c:v', 'libwebp_anim', '-q:v', '60', '-f', 'webp', 'pipe:1'],
-      buffer
-    );
-    webp = stdout;
+    webp = await build(fps, quality);
+    if (!webp || !webp.length) return { ok: false, error: 'الفيديو طلع فاضي.' };
+    // نقلل لو عدّى السقف: جودة أقل، وبعدها فريمات أقل كمان
+    if (webp.length > maxBytes) webp = await build(fps, 35);
+    if (webp.length > maxBytes) webp = await build(Math.max(5, Math.round(fps / 2)), 35);
   } catch (err) {
     return { ok: false, error: `مش قادر أحوّل الفيديو: ${String(err.message || '').slice(0, 120)}` };
   }
   if (!webp || !webp.length) return { ok: false, error: 'الفيديو طلع فاضي.' };
-  if (webp.length > MAX_STICKER) {
-    // نقلل الجودة شوية لو عدّى الحد
-    try {
-      const { stdout } = await sound.runFfmpeg(
-        ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seconds), '-vf', filter, '-loop', '0',
-         '-c:v', 'libwebp_anim', '-q:v', '35', '-f', 'webp', 'pipe:1'],
-        buffer
-      );
-      webp = stdout;
-    } catch {
-      /* بنكمل باللي معانا */
-    }
-  }
-  if (webp.length > MAX_STICKER) return { ok: false, error: 'الفيديو كبير على واتساب — جرّب فيديو أقصر.' };
+  if (webp.length > maxBytes) return { ok: false, error: 'الفيديو كبير على واتساب — جرّب فيديو أقصر.' };
   return { ok: true, buffer: withPack(webp, pack, author, extra) };
 }
 
@@ -320,6 +336,7 @@ module.exports = {
   downloadQuoted,
   imageToSticker,
   videoToSticker,
+  webpIsAnimated,
   stickerToImage,
   withPack,
   packExif,

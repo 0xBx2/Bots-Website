@@ -13,6 +13,8 @@
  */
 
 const crypto = require('crypto');
+const os = require('os');
+const path = require('path');
 const { execFile } = require('child_process');
 const fs = require('fs');
 
@@ -78,6 +80,21 @@ function run(args, input) {
   });
 }
 
+/**
+ * بنشغّل ffmpeg على ملف مؤقت بدل pipe:0.
+ * mp4 (وأي حاجة محتاجة تقرا من نص الملف) مش بتشتغل على pipe، وffmpeg بيقول
+ * "partial file" — الملف المؤقت بيحل ده. '%IN%' في الوسايط بيتبدل بمسار الملف.
+ */
+async function runOnFile(args, buffer, ext = '.bin') {
+  const name = path.join(os.tmpdir(), `haydra-ff-${process.pid}-${crypto.randomBytes(6).toString('hex')}${ext}`);
+  await fs.promises.writeFile(name, buffer);
+  try {
+    return await run(args.map((a) => (a === '%IN%' ? name : a)), null);
+  } finally {
+    fs.promises.unlink(name).catch(() => {});
+  }
+}
+
 /** مدة الصوت بالثواني — من سطر ffmpeg نفسه (من غير ffprobe) */
 async function durationOf(buffer) {
   try {
@@ -98,9 +115,12 @@ async function toOpusOgg(buffer) {
   if (!hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أحوّل الصوت.' };
 
   const base = ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-c:a', 'libopus'];
+  // الصوت اللي جاي من فيديو (mp4) بيتقرا من ملف مؤقت، لأن pipe بيقول "partial file"
+  const fromVideo = isVideoBuffer(buffer);
+  const runIn = (args) => (fromVideo ? runOnFile(args.map((a) => (a === 'pipe:0' ? '%IN%' : a)), buffer, '.mp4') : run(args, buffer));
   try {
     for (const bitrate of ['48k', '32k', '24k']) {
-      const { stdout } = await run([...base, '-b:a', bitrate, '-f', 'ogg', 'pipe:1'], buffer);
+      const { stdout } = await runIn([...base, '-b:a', bitrate, '-f', 'ogg', 'pipe:1']);
       if (stdout.length && stdout.length <= MAX_AUDIO) {
         return { ok: true, buffer: stdout, seconds: await durationOf(stdout) };
       }
@@ -109,7 +129,7 @@ async function toOpusOgg(buffer) {
     const seconds = await durationOf(buffer);
     const fit = Math.max(1, Math.floor((MAX_AUDIO * 8) / 24000) - 1);
     const take = seconds ? Math.min(seconds, fit) : fit;
-    const { stdout } = await run([...base, '-b:a', '24k', '-t', String(take), '-f', 'ogg', 'pipe:1'], buffer);
+    const { stdout } = await runIn([...base, '-b:a', '24k', '-t', String(take), '-f', 'ogg', 'pipe:1']);
     if (stdout.length && stdout.length <= MAX_AUDIO) {
       return { ok: true, buffer: stdout, seconds: await durationOf(stdout), trimmed: true };
     }
@@ -119,13 +139,20 @@ async function toOpusOgg(buffer) {
   }
 }
 
+/** الملف ده فيديو (mp4/mov/3gp...) ولا لأ؟ بنبص على علامة ftyp */
+function isVideoBuffer(buffer) {
+  if (!buffer || buffer.length < 12) return false;
+  return buffer.toString('latin1', 4, 8) === 'ftyp';
+}
+
 /** أول فريم من فيديو → PNG */
 async function firstFrame(buffer) {
   if (!hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أطلّع فريم من الفيديو.' };
   try {
-    const { stdout } = await run(
-      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'],
-      buffer
+    const { stdout } = await runOnFile(
+      ['-hide_banner', '-loglevel', 'error', '-i', '%IN%', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'],
+      buffer,
+      '.mp4'
     );
     if (!stdout.length) return { ok: false, error: 'مش قادر أطلّع صورة من الفيديو ده.' };
     return { ok: true, buffer: stdout };
@@ -473,6 +500,8 @@ module.exports = {
   hasFfmpeg,
   toOpusOgg,
   runFfmpeg: run,
+  runOnFile,
+  isVideoBuffer,
   firstFrame,
   durationOf,
   downloadMessage,

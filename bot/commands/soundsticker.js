@@ -7,26 +7,41 @@
  * وباقي الحاجة من آخر حاجة بعتها في نفس الشات (bot/lib/media-cache.js).
  */
 
-const { quotedInfo, mediaOf, downloadQuoted, imageToSticker } = require('../lib/sticker');
+const { quotedInfo, mediaOf, downloadQuoted, imageToSticker, videoToSticker, webpIsAnimated } = require('../lib/sticker');
 const cache = require('../lib/media-cache');
 const sound = require('../lib/soundsticker');
 
 const PACK = 'Haydra';
 const AUTHOR = '0xBx2';
+// واتساب بيقبل الاستيكر المتحرك لحد ٥٠٠ كيلو — بنسيب مساحة أمان
+const MAX_ANIMATED = 480 * 1024;
+const ANIM_SECONDS = 2;
+const ANIM_FPS = 10;
 
 const quiet = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, child: () => quiet };
 
 const downloadMessage = sound.downloadMessage;
 
-/** صورة أو فيديو أو استيكر → WebP ٥١٢×٥١٢ */
+/** صورة أو فيديو أو استيكر → WebP ٥١٢×٥١٢ (متحرك لو المصدر فيديو) */
 async function toStickerBuffer(buffer, kind, hash) {
-  let source = buffer;
+  const extra = { 'sound-sha256': hash };
   if (kind === 'video') {
+    // الفيديو بيتحوّل لاستيكر متحرك بفريماته — استيكرات الصوت في واتساب جاية من فيديو
+    const anim = await videoToSticker(buffer, {
+      pack: PACK,
+      author: AUTHOR,
+      extra,
+      seconds: ANIM_SECONDS,
+      fps: ANIM_FPS,
+      maxBytes: MAX_ANIMATED,
+    });
+    if (anim.ok && webpIsAnimated(anim.buffer)) return anim;
+    // لو ffmpeg مش موجود أو فشل: فريم واحد أحسن من مفيش
     const frame = await sound.firstFrame(buffer);
-    if (!frame.ok) return frame;
-    source = frame.buffer;
+    if (!frame.ok) return anim.ok ? anim : frame;
+    return imageToSticker(frame.buffer, { pack: PACK, author: AUTHOR, extra });
   }
-  return imageToSticker(source, { pack: PACK, author: AUTHOR, extra: { 'sound-sha256': hash } });
+  return imageToSticker(buffer, { pack: PACK, author: AUTHOR, extra });
 }
 
 module.exports = {
@@ -35,7 +50,7 @@ module.exports = {
   category: 'أدوات',
   description: 'صورة أو فيديو + صوت = استيكر بصوت',
   detail:
-    'رد على فيديو واكتب .soundsticker — هياخد الفريم والصوت من الفيديو نفسه، مش محتاج تبعت فويس. ' +
+    'رد على فيديو واكتب .soundsticker — الفيديو نفسه بيتحول استيكر متحرك بصوته، مش محتاج تبعت فويس. ' +
     'ولو رد على صورة، هياخد الصوت من آخر صوت بعتّه في الشات (أو رد على الصوت وهياخد آخر صورة). ' +
     'الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).',
   usage: '.soundsticker (رد على فيديو أو صورة أو صوت)',
@@ -127,8 +142,11 @@ module.exports = {
         return;
       }
       const uploadOptions = { upload, logger: quiet, jid, mediaUploadTimeoutMs: 60 * 1000 };
+      // بنقرا من الملف نفسه: متحرك ولا ساكن. العلم لازم يطابق البايتات،
+      // وإلا الموبايل بيقول "Couldn't download sticker".
+      const animated = webpIsAnimated(sticker.buffer);
       const visual = await prepare(
-        { sticker: sticker.buffer, isAnimated: true, width: 512, height: 512, mimetype: 'image/webp' },
+        { sticker: sticker.buffer, isAnimated: animated, width: 512, height: 512, mimetype: 'image/webp' },
         uploadOptions
       );
       const audioMedia = await prepare(
@@ -139,7 +157,7 @@ module.exports = {
         reply('مش قادر أجهّز الميديا — الاستيكر أو الصوت ما اترفعوش صح. جرّب تاني.');
         return;
       }
-      visual.stickerMessage.isAnimated = true;
+      visual.stickerMessage.isAnimated = animated;
       visual.stickerMessage.stickerSentTs = Date.now();
 
       const built = await sound.buildSoundSticker(proto, {
