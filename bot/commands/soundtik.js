@@ -14,6 +14,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const { findEngine } = require('../lib/ytdlp');
+const { startWait } = require('../lib/wait');
 const sound = require('../lib/soundsticker');
 
 const MAX_AUDIO = 16 * 1024 * 1024; // حد واتساب للصوت
@@ -193,41 +194,46 @@ module.exports = {
       return;
     }
 
-    reply('ثانية بجيب الصوت…');
-
-    const info = await probe(bin, link);
-    if (!info) {
-      reply('مش قادر أقرا اللينك ده — اتأكد إنه شغال ومش خاص.');
-      return;
-    }
-    if (info.duration > MAX_SECONDS) {
-      reply('الفيديو ده أطول من ٣٠ دقيقة — مش هينفع أبعته.');
-      return;
-    }
-
-    const audio = await fetchAudio(bin, link);
-    if (!audio.ok) {
-      reply(
-        audio.tooBig
-          ? 'الصوت أكبر من ١٦ ميجا — واتساب مش هيقبله.'
-          : 'مش قادر أنزّل الصوت من اللينك ده. جرّب لينك تاني.'
-      );
-      return;
-    }
-
+    // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الملف يتبعت، وبيتشال لو فشلنا
+    const wait = await startWait(sock, msg);
     try {
-      await sock.sendMessage(
-        msg.key.remoteJid,
-        {
-          audio: audio.buffer,
-          mimetype: 'audio/mpeg',
-          fileName: safeName(info.title),
-          ptt: false,
-        },
-        { quoted: msg }
-      );
-    } catch (err) {
-      reply(`نزّلت الصوت بس مش قادر أبعته: ${err.message}`);
+      const info = await probe(bin, link);
+      if (!info) {
+        reply('مش قادر أقرا اللينك ده — اتأكد إنه شغال ومش خاص.');
+        return;
+      }
+      if (info.duration > MAX_SECONDS) {
+        reply('الفيديو ده أطول من ٣٠ دقيقة — مش هينفع أبعته.');
+        return;
+      }
+
+      const audio = await fetchAudio(bin, link);
+      if (!audio.ok) {
+        reply(
+          audio.tooBig
+            ? 'الصوت أكبر من ١٦ ميجا — واتساب مش هيقبله.'
+            : 'مش قادر أنزّل الصوت من اللينك ده. جرّب لينك تاني.'
+        );
+        return;
+      }
+
+      try {
+        await sock.sendMessage(
+          msg.key.remoteJid,
+          {
+            audio: audio.buffer,
+            mimetype: 'audio/mpeg',
+            fileName: safeName(info.title),
+            ptt: false,
+          },
+          { quoted: msg }
+        );
+      await wait.ok();
+      } catch (err) {
+        reply(`نزّلت الصوت بس مش قادر أبعته: ${err.message}`);
+      }
+    } finally {
+      await wait.cancel();
     }
   },
 };

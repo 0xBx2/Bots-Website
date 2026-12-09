@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { spawn, spawnSync } = require('child_process');
+const { startWait } = require('../lib/wait');
 
 const MAX_AUDIO = 16 * 1024 * 1024; // حد واتساب للصوت
 const MAX_POSTER = 6 * 1024 * 1024;
@@ -312,83 +313,87 @@ module.exports = {
     const jid = msg.key.remoteJid;
     const send = (content) => sock.sendMessage(jid, content, { quoted: msg });
 
-    let bin = findEngine();
-    if (!bin) {
-      reply('أول مرة: بنزّل أداة التنزيل على السيرفر (حوالي 41 ميجا، مرة واحدة بس)…');
-      bin = await installEngine();
+    // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الأغنية تتبعت، وبيتشال لو فشلنا
+    const wait = await startWait(sock, msg);
+    try {
+      let bin = findEngine();
       if (!bin) {
-        reply('مش قادر أنزّل أداة التنزيل دلوقتي. جرّب تاني بعد شوية، ولو فضلت المشكلة قول للمطوّر.');
+        bin = await installEngine();
+        if (!bin) {
+          reply('مش قادر أنزّل أداة التنزيل دلوقتي. جرّب تاني بعد شوية، ولو فضلت المشكلة قول للمطوّر.');
+          return;
+        }
+      }
+
+      // لينك زي ما هو، أو بحث: يوتيوب الأول وبعدها ساوند كلاود
+      const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
+      let meta = null;
+      for (const target of targets) {
+        meta = await probe(bin, target);
+        if (meta) break;
+      }
+      if (!meta) {
+        reply('مش لاقي الأغنية دي. جرّب تكتب الاسم بشكل أوضح أو ابعت لينك.');
         return;
       }
-    }
 
-    reply('ثانية بجيب الأغنية…');
+      const duration = Number(meta.duration) || 0;
+      if (duration > MAX_SECONDS) {
+        reply(`الأغنية دي طويلة (${clock(duration)}) — الأقصى ${MAX_SECONDS / 60} دقيقة.`);
+        return;
+      }
 
-    // لينك زي ما هو، أو بحث: يوتيوب الأول وبعدها ساوند كلاود
-    const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
-    let meta = null;
-    for (const target of targets) {
-      meta = await probe(bin, target);
-      if (meta) break;
-    }
-    if (!meta) {
-      reply('مش لاقي الأغنية دي. جرّب تكتب الاسم بشكل أوضح أو ابعت لينك.');
-      return;
-    }
+      const card = buildCard(meta);
+      const poster = await fetchPoster(meta.thumbnail);
 
-    const duration = Number(meta.duration) || 0;
-    if (duration > MAX_SECONDS) {
-      reply(`الأغنية دي طويلة (${clock(duration)}) — الأقصى ${MAX_SECONDS / 60} دقيقة.`);
-      return;
-    }
+      const audio = await run(
+        bin,
+        [...COMMON_ARGS, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', '-', meta.webpage_url],
+        { timeout: DOWNLOAD_TIMEOUT, collect: true, maxBytes: MAX_AUDIO }
+      );
 
-    const card = buildCard(meta);
-    const poster = await fetchPoster(meta.thumbnail);
+      if (!audio.stdout.length) {
+        reply('الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.');
+        return;
+      }
+      if (audio.tooBig || audio.stdout.length >= MAX_AUDIO) {
+        reply('حجم الأغنية أكبر من 16 ميجا — واتساب مش هيقبلها.');
+        return;
+      }
 
-    const audio = await run(
-      bin,
-      [...COMMON_ARGS, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', '-', meta.webpage_url],
-      { timeout: DOWNLOAD_TIMEOUT, collect: true, maxBytes: MAX_AUDIO }
-    );
+      const { mime, ext } = audioMime(audio.stdout, meta.ext);
 
-    if (!audio.stdout.length) {
-      reply('الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.');
-      return;
-    }
-    if (audio.tooBig || audio.stdout.length >= MAX_AUDIO) {
-      reply('حجم الأغنية أكبر من 16 ميجا — واتساب مش هيقبلها.');
-      return;
-    }
-
-    const { mime, ext } = audioMime(audio.stdout, meta.ext);
-
-    // البوستر الأول من غير كابشن، وبعده كارت المعلومات لوحده — زي القديم
-    if (poster) {
+      // البوستر الأول من غير كابشن، وبعده كارت المعلومات لوحده — زي القديم
+      if (poster) {
+        try {
+          await send({ image: poster });
+        } catch (err) {
+          console.error('  مش قادر أبعت البوستر:', err.message);
+        }
+      }
       try {
-        await send({ image: poster });
+        await send({ text: card });
       } catch (err) {
-        console.error('  مش قادر أبعت البوستر:', err.message);
+        console.error('  مش قادر أبعت الكارت:', err.message);
       }
-    }
-    try {
-      await send({ text: card });
-    } catch (err) {
-      console.error('  مش قادر أبعت الكارت:', err.message);
-    }
 
-    try {
-      if (mime.startsWith('audio/')) {
-        await send({ audio: audio.stdout, mimetype: mime, ptt: false });
-      } else {
-        await send({
-          document: audio.stdout,
-          mimetype: 'application/octet-stream',
-          fileName: safeName(title, ext),
-        });
+      try {
+        if (mime.startsWith('audio/')) {
+          await send({ audio: audio.stdout, mimetype: mime, ptt: false });
+        } else {
+          await send({
+            document: audio.stdout,
+            mimetype: 'application/octet-stream',
+            fileName: safeName(title, ext),
+          });
+        }
+      await wait.ok();
+      } catch (err) {
+        console.error('  مش قادر أبعت الصوت:', err.message);
+        await reply('نزّلت الأغنية بس مش قادر أبعتها. جرّب تاني.').catch(() => null);
       }
-    } catch (err) {
-      console.error('  مش قادر أبعت الصوت:', err.message);
-      await reply('نزّلت الأغنية بس مش قادر أبعتها. جرّب تاني.').catch(() => null);
+    } finally {
+      await wait.cancel();
     }
   },
 };

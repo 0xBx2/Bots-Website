@@ -7,6 +7,7 @@
  */
 
 const { downloadVideo } = require('../lib/ytdlp');
+const { startWait } = require('../lib/wait');
 
 module.exports = {
   name: 'mp4',
@@ -25,27 +26,33 @@ module.exports = {
       reply('اكتب اسم الفيديو أو اللينك: .mp4 funny cats');
       return;
     }
-    const target = /^https?:\/\//i.test(query) ? query : `ytsearch1:${query}`;
-    reply('بستنى التنزيل...');
-    const res = await downloadVideo(target);
-    if (!res.ok) {
-      reply(res.error);
-      return;
-    }
-    const caption = String(res.caption || '').slice(0, 900);
-    const jid = msg.key.remoteJid;
+    // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الملف يتبعت، وبيتشال لو فشلنا
+    const wait = await startWait(sock, msg);
     try {
-      if (res.ext === 'mp4') {
-        await sock.sendMessage(jid, { video: res.buffer, mimetype: 'video/mp4', caption }, { quoted: msg });
-      } else {
-        await sock.sendMessage(
-          jid,
-          { document: res.buffer, mimetype: `video/${res.ext}`, fileName: res.fileName, caption },
-          { quoted: msg }
-        );
+      const target = /^https?:\/\//i.test(query) ? query : `ytsearch1:${query}`;
+      const res = await downloadVideo(target);
+      if (!res.ok) {
+        reply(res.error);
+        return;
       }
-    } catch (err) {
-      reply(`مش قادر أبعت الفيديو: ${err.message}`);
+      const caption = String(res.caption || '').slice(0, 900);
+      const jid = msg.key.remoteJid;
+      try {
+        if (res.ext === 'mp4') {
+          await sock.sendMessage(jid, { video: res.buffer, mimetype: 'video/mp4', caption }, { quoted: msg });
+        } else {
+          await sock.sendMessage(
+            jid,
+            { document: res.buffer, mimetype: `video/${res.ext}`, fileName: res.fileName, caption },
+            { quoted: msg }
+          );
+        }
+      await wait.ok();
+      } catch (err) {
+        reply(`مش قادر أبعت الفيديو: ${err.message}`);
+      }
+    } finally {
+      await wait.cancel();
     }
   },
 };

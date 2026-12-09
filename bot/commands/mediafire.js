@@ -3,6 +3,7 @@
 /** .mediafire — تنزيل ملف من لينك ميديافاير */
 
 const { downloadMediafire } = require('../lib/mediafire');
+const { startWait } = require('../lib/wait');
 
 module.exports = {
   name: 'mediafire',
@@ -21,20 +22,26 @@ module.exports = {
       reply('ابعت لينك ميديافاير بعد الأمر.');
       return;
     }
-    reply('بستنى التنزيل...');
-    const res = await downloadMediafire(url);
-    if (!res.ok) {
-      reply(res.error);
-      return;
-    }
+    // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الملف يتبعت، وبيتشال لو فشلنا
+    const wait = await startWait(sock, msg);
     try {
-      await sock.sendMessage(
-        msg.key.remoteJid,
-        { document: res.buffer, mimetype: 'application/octet-stream', fileName: res.fileName },
-        { quoted: msg }
-      );
-    } catch (err) {
-      reply(`نزّلت الملف بس مش قادر أبعته: ${String(err.message || '').slice(0, 100)}`);
+      const res = await downloadMediafire(url);
+      if (!res.ok) {
+        reply(res.error);
+        return;
+      }
+      try {
+        await sock.sendMessage(
+          msg.key.remoteJid,
+          { document: res.buffer, mimetype: 'application/octet-stream', fileName: res.fileName },
+          { quoted: msg }
+        );
+      await wait.ok();
+      } catch (err) {
+        reply(`نزّلت الملف بس مش قادر أبعته: ${String(err.message || '').slice(0, 100)}`);
+      }
+    } finally {
+      await wait.cancel();
     }
   },
 };
