@@ -81,7 +81,10 @@ if (form) {
         } else if (res.status === 'removed' || res.status === 'disconnected') {
           stopTimers();
           if (waitEl) waitEl.hidden = true;
-          statusEl.textContent = 'الجلسة اتقفلت — اطلب كود جديد.';
+          // السبب اللي السيرفر سجّله (زي رفض واتساب للكود) أهم من رسالة عامة
+          statusEl.textContent = res.error
+            ? `الجلسة اتقفلت: ${res.error} — اطلب كود جديد.`
+            : 'الجلسة اتقفلت — اطلب كود جديد.';
         }
       } catch {
         /* أخطاء الشبكة المؤقتة مش بتوقف المحاولة */
