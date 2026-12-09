@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-09T06:37:00.024Z",
+  "generatedAt": "2026-12-09T06:42:24.715Z",
   "source": "bot/commands",
   "files": [
     "add.js",
@@ -63,6 +63,7 @@
     "setwm.js",
     "simp.js",
     "soundsticker.js",
+    "soundtik.js",
     "staff.js",
     "stat.js",
     "sticker.js",
@@ -87,7 +88,7 @@
     "warn.js",
     "wasted.js"
   ],
-  "count": 84,
+  "count": 85,
   "commands": [
     {
       "file": "afk.js",
@@ -385,6 +386,22 @@
       "usage": ".server",
       "examples": [
         ".server"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "soundtik.js",
+      "name": "soundtik",
+      "aliases": [
+        "صوت_تيك_توك",
+        "tikaudio"
+      ],
+      "description": "بينزّل صوت فيديو تيك توك ويبعته mp3",
+      "detail": "حط لينك تيك توك بعد الأمر، والبوت بينزّل الصوت بس ويحوّله mp3 ويبعته صوت (مش فيديو ومش مستند). التنزيل بيحصل على السيرفر بأداة yt-dlp نفسها اللي .play و.mp4 بيستخدموها — مفيش أي API خارجي. حد أقصى ١٦ ميجا للصوت.",
+      "usage": ".soundtik <لينك تيك توك>",
+      "examples": [
+        ".soundtik https://vt.tiktok.com/ZSxxxxx/",
+        ".soundtik https://www.tiktok.com/@user/video/123"
       ],
       "category": "معلومات"
     },
