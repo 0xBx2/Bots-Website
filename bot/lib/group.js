@@ -93,6 +93,81 @@ function targetOf(msg, args) {
 }
 
 /**
+ * الرقم الحقيقي (PN) لأي عضو: من قايمة الأعضاء الأول، وبعدها من خريطة
+ * الـ LID ↔ PN اللي المكتبة بتحتفظ بيها (sock.getPNForLID).
+ * بترجع '' لو مفيش رقم معروف.
+ */
+async function pnOf(sock, participants, jid) {
+  const bare = bareJid(jid);
+  if (!bare) return '';
+  if (bare.endsWith('@s.whatsapp.net')) return bare;
+  const member = findParticipant(participants, bare);
+  if (member) {
+    for (const form of [member.phoneNumber, member.id, member.jid]) {
+      const candidate = bareJid(form);
+      if (candidate && candidate.endsWith('@s.whatsapp.net')) return candidate;
+    }
+  }
+  // حسابات البوت نفسه: الرقم موجود في الاعتماد
+  const mine = accountJids(sock);
+  if (mine.includes(bare)) {
+    const ownPn = mine.find((jid) => jid.endsWith('@s.whatsapp.net'));
+    if (ownPn) return ownPn;
+  }
+  try {
+    let pn = null;
+    if (sock && typeof sock.getPNForLID === 'function') pn = await sock.getPNForLID(bare);
+    else if (
+      sock &&
+      sock.signalRepository &&
+      sock.signalRepository.lidMapping &&
+      typeof sock.signalRepository.lidMapping.getPNForLID === 'function'
+    ) {
+      pn = await sock.signalRepository.lidMapping.getPNForLID(bare);
+    }
+    const resolved = bareJid(pn);
+    if (resolved && resolved.endsWith('@s.whatsapp.net')) return resolved;
+  } catch {
+    /* مفيش ماب للـ LID ده */
+  }
+  return '';
+}
+
+/**
+ * شكل العرض والمنشن لعضو في أي رسالة: «@رقم» لو الرقم معروف، وإلا اسمه
+ * (pushName)، وإلا اسم المستخدم من الجروب، وإلا «العضو».
+ * عمره ما بيرجّع LID خام.
+ */
+async function memberTag(sock, participants, jid, pushName) {
+  const bare = bareJid(jid);
+  const pn = await pnOf(sock, participants, bare);
+  if (pn) return { jid: pn, text: `@${userOf(pn)}`, mention: pn };
+  const name = String(pushName || '').trim();
+  if (name) return { jid: bare, text: name, mention: '' };
+  const member = findParticipant(participants, bare);
+  const username = member && String(member.username || '').trim();
+  if (username) return { jid: bare, text: username, mention: '' };
+  return { jid: bare, text: 'العضو', mention: '' };
+}
+
+/** نفس الحاجة لقايمة أعضاء (tagall مثلاً) */
+async function memberTags(sock, participants, jids, pushName) {
+  const out = [];
+  for (const jid of jids || []) out.push(await memberTag(sock, participants, jid, pushName));
+  return out;
+}
+
+/** نفس الحاجة لما يكون عندنا الرقم المخزّن بس (زي قايمة التحذيرات) */
+async function memberTagByNumber(sock, participants, number) {
+  const digits = String(number || '').replace(/[^0-9]/g, '');
+  if (!digits) return { jid: '', text: 'العضو', mention: '' };
+  const member = (participants || []).find((p) =>
+    [p.id, p.lid, p.phoneNumber, p.jid].some((form) => userOf(form) === digits)
+  );
+  return memberTag(sock, participants, member ? member.id : `${digits}@lid`);
+}
+
+/**
  * بوابة أوامر الجروبات: جروب + اللي بعته أدمن + البوت أدمن (لو الأمر محتاج كده).
  * بترجع بيانات الجروب لو كله تمام، أو null بعد ما ترد بالسبب.
  */
@@ -132,6 +207,10 @@ module.exports = {
   findParticipant,
   isAdmin,
   isBotAdmin,
+  pnOf,
+  memberTag,
+  memberTags,
+  memberTagByNumber,
   targetOf,
   groupGuard,
 };

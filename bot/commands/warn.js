@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isBotAdmin } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, memberTagByNumber } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 const guards = require('../lib/guards');
 
@@ -23,9 +23,15 @@ module.exports = {
     const warned = Object.entries(now.warns || {}).filter(([, count]) => Number(count) > 0);
 
     if (!sub) {
-      const list = warned.length
-        ? `\nاللي عليهم تحذيرات:\n${warned.map(([user, n]) => `• ${user}: ${n}`).join('\n')}`
-        : '';
+      let list = '';
+      if (warned.length) {
+        const lines = [];
+        for (const [user, n] of warned) {
+          const tag = await memberTagByNumber(sock, g.participants, user);
+          lines.push(`• ${tag.text}: ${n}`);
+        }
+        list = `\nاللي عليهم تحذيرات:\n${lines.join('\n')}`;
+      }
       reply(
         `التحذيرات: ${now.warn ? 'مفتوحة ✅' : 'مقفولة ❌'}\nالطرد بعد: ${now.warnLimit}\n` +
           `البوت أدمن: ${botAdmin ? 'نعم' : 'لأ (مش هقدر أطرد)'}${list}`
@@ -54,7 +60,8 @@ module.exports = {
       const target = targetOf(msg, args.slice(1));
       if (target) {
         settings.resetWarn(g.jid, userOf(target));
-        await sock.sendMessage(g.jid, { text: `مسحت تحذيرات @${userOf(target)}.`, mentions: [target] }, { quoted: msg });
+        const tag = await memberTag(sock, g.participants, target);
+        await sock.sendMessage(g.jid, { text: `مسحت تحذيرات ${tag.text}.`, mentions: [tag.jid] }, { quoted: msg });
         return;
       }
       settings.resetAllWarns(g.jid);
@@ -74,6 +81,8 @@ module.exports = {
       settingsNow: now,
       botIsAdmin: botAdmin,
       reason: 'تحذير من الأدمن',
+      participants: g.participants,
+      pushName: msg && msg.pushName,
     });
     if (count == null) reply('مش عارف أحدد العضو.');
   },

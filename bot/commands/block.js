@@ -2,7 +2,7 @@
 
 /** .block — يحظر رقم من البوت نفسه (الخاص والجروبات) */
 
-const { targetOf, userOf } = require('../lib/group');
+const { targetOf, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'block',
@@ -24,7 +24,8 @@ module.exports = {
     }
     try {
       await sock.updateBlockStatus(target, 'block');
-      reply(`حظرت +${userOf(target)}.`);
+      const tag = await memberTag(sock, [], target);
+      reply(`حظرت ${tag.text}.`);
     } catch (err) {
       reply(`مش قادر أحظره: ${String(err.message || '').slice(0, 100)}`);
     }

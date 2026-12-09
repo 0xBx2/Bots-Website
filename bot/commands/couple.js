@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, userOf } = require('../lib/group');
+const { groupGuard, memberTag } = require('../lib/group');
 
 /** عضوين مختلفين بالعشوائي — بترجع null لو الجروب أقل من اتنين */
 function pickTwo(ids) {
@@ -25,9 +25,11 @@ module.exports = {
     if (!g) return;
     const pair = pickTwo(g.participants.map((p) => p.id).filter(Boolean));
     if (!pair) return reply('محتاج عضوين على الأقل في الجروب.');
-    const body = `جواز النهاردة: @${userOf(pair[0])} 💞 @${userOf(pair[1])}`;
+    const a = await memberTag(sock, g.participants, pair[0]);
+    const b = await memberTag(sock, g.participants, pair[1]);
+    const body = `جواز النهاردة: ${a.text} 💞 ${b.text}`;
     try {
-      await sock.sendMessage(g.jid, { text: body, mentions: pair }, { quoted: msg });
+      await sock.sendMessage(g.jid, { text: body, mentions: [a.jid, b.jid] }, { quoted: msg });
     } catch (err) {
       reply(`مش قادر أبعت: ${err.message}`);
     }

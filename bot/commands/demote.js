@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isAdmin } = require('../lib/group');
+const { groupGuard, targetOf, isAdmin, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'demote',
@@ -18,7 +18,8 @@ module.exports = {
     if (!isAdmin(g.participants, target)) return reply('العضو ده مش أدمن أصلًا.');
     try {
       await sock.groupParticipantsUpdate(g.jid, [target], 'demote');
-      reply(`@${userOf(target)} بقى عضو عادي.`);
+      const tag = await memberTag(sock, g.participants, target);
+      reply(`${tag.text} بقى عضو عادي.`);
     } catch (err) {
       reply(`مش قادر أنزّله: ${err.message}`);
     }

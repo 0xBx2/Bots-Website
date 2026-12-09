@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf } = require('../lib/group');
+const { groupGuard, targetOf, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'kick',
@@ -17,7 +17,8 @@ module.exports = {
     if (!target) return reply('اعمل منشن للعضو أو رد على رسالته أو اكتب رقمه.');
     try {
       await sock.groupParticipantsUpdate(g.jid, [target], 'remove');
-      reply(`اتشال @${userOf(target)} من الجروب.`);
+      const tag = await memberTag(sock, g.participants, target);
+      reply(`اتشال ${tag.text} من الجروب.`);
     } catch (err) {
       reply(`مش قادر أشيله: ${err.message}`);
     }

@@ -2,7 +2,7 @@
 
 /** .unblock — يلغي حظر رقم */
 
-const { targetOf, userOf } = require('../lib/group');
+const { targetOf, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'unblock',
@@ -24,7 +24,8 @@ module.exports = {
     }
     try {
       await sock.updateBlockStatus(target, 'unblock');
-      reply(`شلت الحظر عن +${userOf(target)}.`);
+      const tag = await memberTag(sock, [], target);
+      reply(`شلت الحظر عن ${tag.text}.`);
     } catch (err) {
       reply(`مش قادر أشيل الحظر: ${String(err.message || '').slice(0, 100)}`);
     }

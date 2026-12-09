@@ -2,7 +2,7 @@
 
 /** .staff — أدمنة الجروب */
 
-const { groupGuard, userOf } = require('../lib/group');
+const { groupGuard, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'staff',
@@ -20,7 +20,12 @@ module.exports = {
       reply('مفيش أدمنة في الجروب ده؟');
       return;
     }
-    const lines = admins.map((p, i) => `${i + 1}. +${userOf(p.id)}${p.admin === 'superadmin' ? ' 👑' : ''}`);
+    const lines = [];
+    for (let i = 0; i < admins.length; i += 1) {
+      const p = admins[i];
+      const tag = await memberTag(sock, g.participants, p.id);
+      lines.push(`${i + 1}. ${tag.text}${p.admin === 'superadmin' ? ' 👑' : ''}`);
+    }
     reply(`أدمنة الجروب (${admins.length}):\n${lines.join('\n')}`);
   },
 };

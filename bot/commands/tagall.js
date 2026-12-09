@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, userOf } = require('../lib/group');
+const { groupGuard, memberTags } = require('../lib/group');
 
 module.exports = {
   name: 'tagall',
@@ -16,7 +16,10 @@ module.exports = {
     const note = String(text || '').replace(/^\S+\s*/, '').trim() || 'تنبيه للكل 👋';
     const ids = g.participants.map((p) => p.id).filter(Boolean);
     if (!ids.length) return reply('مفيش أعضاء في الجروب.');
-    const body = [note, '', ids.map((id) => '@' + userOf(id)).join(' ')].join('\n');
+    // كل منشن بيطلع برقمه الحقيقي — ولو رقم حد مش معروف مابيتكتبش LID خام
+    const tags = await memberTags(sock, g.participants, ids);
+    const tokens = tags.filter((t) => t.mention).map((t) => t.text);
+    const body = [note, '', tokens.join(' ')].join('\n').trim();
     try {
       await sock.sendMessage(g.jid, { text: body, mentions: ids }, { quoted: msg });
     } catch (err) {

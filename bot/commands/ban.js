@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isBotAdmin } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin, memberTag } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 module.exports = {
@@ -35,16 +35,18 @@ module.exports = {
 
     if (isUnban) {
       settings.unban(g.jid, userOf(target));
-      await sock.sendMessage(g.jid, { text: `شلت الحظر عن @${userOf(target)}.`, mentions: [target] }, { quoted: msg });
+      const tag = await memberTag(sock, g.participants, target);
+      await sock.sendMessage(g.jid, { text: `شلت الحظر عن ${tag.text}.`, mentions: [tag.jid] }, { quoted: msg });
       return;
     }
 
+    const tag = await memberTag(sock, g.participants, target);
     settings.ban(g.jid, userOf(target));
     await sock.sendMessage(
       g.jid,
       {
-        text: `اتحظر @${userOf(target)} — رسايله هتتشال.${botAdmin ? '' : ' (لازم أكون أدمن عشان أمسح فعلاً)'}`,
-        mentions: [target],
+        text: `اتحظر ${tag.text} — رسايله هتتشال.${botAdmin ? '' : ' (لازم أكون أدمن عشان أمسح فعلاً)'}`,
+        mentions: [tag.jid],
       },
       { quoted: msg }
     );

@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf } = require('../lib/group');
+const { groupGuard, targetOf, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'ava',
@@ -23,7 +23,8 @@ module.exports = {
     }
     if (!url) return reply('العضو ده مش حاطط صورة بروفايل.');
     try {
-      await sock.sendMessage(g.jid, { image: { url }, caption: `صورة @${userOf(target)}` }, { quoted: msg });
+      const tag = await memberTag(sock, g.participants, target);
+      await sock.sendMessage(g.jid, { image: { url }, caption: `صورة ${tag.text}` }, { quoted: msg });
     } catch (err) {
       reply(`مش قادر أبعت الصورة: ${err.message}`);
     }

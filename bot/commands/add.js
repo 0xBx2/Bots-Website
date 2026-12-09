@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, findParticipant } = require('../lib/group');
+const { groupGuard, targetOf, findParticipant, memberTag } = require('../lib/group');
 
 module.exports = {
   name: 'add',
@@ -22,7 +22,8 @@ module.exports = {
       if (status && status !== '200') {
         return reply('واتساب رفض الإضافة — غالبًا إعدادات خصوصية الرقم. ابعتله لينك الجروب بالأمر .link بدالها.');
       }
-      reply(`اتضاف @${userOf(target)} للجروب.`);
+      const tag = await memberTag(sock, g.participants, target);
+      reply(`اتضاف ${tag.text} للجروب.`);
     } catch (err) {
       reply(`مش قادر أضيفه: ${err.message}`);
     }

@@ -14,7 +14,7 @@
  * لو البوت مش أدمن مش بيقدر يمسح — بيسجّل في اللوج وبيكلّم الجروب مرة كل نص ساعة.
  */
 
-const { bareJid, userOf, isAdmin, isBotAdmin, senderJids } = require('./group');
+const { bareJid, userOf, isAdmin, isBotAdmin, senderJids, memberTag } = require('./group');
 const settings = require('./groupsettings');
 
 // لينك واتساب أو أي رابط
@@ -134,10 +134,11 @@ async function noticeNotAdmin(sock, jid, label) {
 }
 
 /** بنرجّع الرسالة الممسوحة لصاحبها */
-async function repost(sock, jid, original, revokerJid) {
+async function repost(sock, jid, original, revokerJid, pushName) {
   const text = textOf(original.message).trim();
-  const mention = revokerJid ? [bareJid(revokerJid)] : undefined;
-  const who = revokerJid ? `@${userOf(revokerJid)}` : 'حد';
+  const tag = revokerJid ? await memberTag(sock, [], revokerJid, pushName) : { jid: '', text: 'حد', mention: '' };
+  const mention = tag.jid ? [tag.jid] : undefined;
+  const who = tag.text;
   try {
     if (text) {
       await sock.sendMessage(jid, { text: `🗑️ ${who} مسح رسالة:\n\n${text}`, mentions: mention });
@@ -184,7 +185,7 @@ async function intercept({ sock, msg, fromSelf }) {
   if (s.antidelete && revoked) {
     const original = recall(jid, revoked.id);
     if (original) {
-      await repost(sock, jid, original, senderJid);
+      await repost(sock, jid, original, senderJid, msg && msg.pushName);
       return { skip: true };
     }
     return { skip: false };
@@ -295,7 +296,16 @@ async function intercept({ sock, msg, fromSelf }) {
       }
       // التحذير بيشتغل بس لو نظام التحذيرات مفتوح
       if (s.warn) {
-        await applyWarn({ sock, jid, senderJid, settingsNow: s, botIsAdmin, reason: `كلمة ممنوعة: ${hit}` });
+        await applyWarn({
+          sock,
+          jid,
+          senderJid,
+          settingsNow: s,
+          botIsAdmin,
+          reason: `كلمة ممنوعة: ${hit}`,
+          participants,
+          pushName: msg && msg.pushName,
+        });
       }
       return { skip: true };
     }
@@ -311,15 +321,18 @@ async function intercept({ sock, msg, fromSelf }) {
  * تحذير + طرد لو وصل للحد.
  * التحذير بيشتغل لوحده حتى من غير فلتر، عشان أمر .warn يقدر يستخدمه.
  */
-async function applyWarn({ sock, jid, senderJid, settingsNow, botIsAdmin, reason }) {
+async function applyWarn({ sock, jid, senderJid, settingsNow, botIsAdmin, reason, participants, pushName }) {
   if (!senderJid) return null;
   const count = settings.addWarn(jid, userOf(senderJid));
   const limit = Number(settingsNow.warnLimit) || 3;
-  const who = `@${userOf(senderJid)}`;
+  // الاسم أو الرقم الحقيقي في الرسالة، والمنشن بيفضل على نفس العضو
+  const tag = await memberTag(sock, participants || [], senderJid, pushName);
+  const who = tag.text;
+  const mention = [tag.jid || senderJid];
   if (count >= limit) {
     if (botIsAdmin) {
       try {
-        await sock.sendMessage(jid, { text: `${who} وصل ${count} تحذيرات — باي 👋`, mentions: [senderJid] });
+        await sock.sendMessage(jid, { text: `${who} وصل ${count} تحذيرات — باي 👋`, mentions: mention });
         await sock.groupParticipantsUpdate(jid, [senderJid], 'remove');
         settings.resetWarn(jid, userOf(senderJid));
         return count;
@@ -329,13 +342,13 @@ async function applyWarn({ sock, jid, senderJid, settingsNow, botIsAdmin, reason
     }
     await sock.sendMessage(jid, {
       text: `${who} وصل ${count} تحذيرات${reason ? ` (${reason})` : ''} — لازم أكون أدمن عشان أطرده.`,
-      mentions: [senderJid],
+      mentions: mention,
     });
     return count;
   }
   await sock.sendMessage(jid, {
     text: `${who} خد تحذير ${count}/${limit}${reason ? ` — ${reason}` : ''}`,
-    mentions: [senderJid],
+    mentions: mention,
   });
   return count;
 }
