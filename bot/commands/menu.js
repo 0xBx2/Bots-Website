@@ -212,16 +212,16 @@ function findSection(groups, wanted) {
   return null;
 }
 
-/** كابشن الصورة: الأقسام وأرقامها بس — قصير ويدخل في حد واتساب */
+/** كابشن الصورة: الأقسام وأرقامها بس — بنفس خط القايمة القديم (بلوك ``` ) */
 function sectionsText(groups, prefix, total) {
-  const lines = ['HAYDRA \u00b7 COMMAND MENU', '', `Prefix    ${prefix}`, `Commands  ${total}`, ''];
+  const lines = ['  HAYDRA \u00b7 COMMAND MENU', '', `  Prefix    ${prefix}`, `  Commands  ${total}`, ''];
   groups.forEach(([category, list], i) => {
     const name = String(CATEGORIES[category] || category).toUpperCase();
-    lines.push(`${i + 1}. ${name} (${list.length})`);
+    lines.push(`  ${`${i + 1}. ${name}`.padEnd(18)}(${list.length})`);
   });
   lines.push('');
-  lines.push(`\u0627\u0643\u062a\u0628 ${prefix}menu 1 \u0623\u0648 ${prefix}menu BASIC \u0644\u0639\u0631\u0636 \u0623\u0648\u0627\u0645\u0631 \u0627\u0644\u0642\u0633\u0645.`);
-  return lines.join('\n');
+  lines.push(`  \u0627\u0643\u062a\u0628 ${prefix}menu 1 \u0623\u0648 ${prefix}menu BASIC \u0644\u0639\u0631\u0636 \u0623\u0648\u0627\u0645\u0631 \u0627\u0644\u0642\u0633\u0645.`);
+  return ['```', ...lines, '```'].join('\n');
 }
 
 /** رسالة قسم واحد بنفس شكل القايمة القديم بالظبط */
