@@ -19,6 +19,7 @@ const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
 const { PLANS, meetsPlan } = require('../lib/plans');
 const forward = require('./lib/forward');
+const autoStatus = require('./lib/status');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -429,6 +430,18 @@ async function start() {
           // الرسالة دي اتعالجت قبل كده (نفس الـ id)؟ متعالجة مرة واحدة بس —
           // وده بيغطي ردود البوت نفسه لو رجعت له، فمفيش سلسلة
           if (seen.has(msg.key.id)) continue;
+
+          // حالات واتساب (ستوري): مش أوامر — بتروح لمدير الحالات وبس، والباقي بيتخطّى
+          if (jid === 'status@broadcast') {
+            seen.add(msg.key.id);
+            await autoStatus.handle({
+              sock,
+              msg,
+              download: downloadMediaMessage,
+              onLog: (line) => console.log(`  ${line} (${session.label})`),
+            });
+            continue;
+          }
 
           // صاحب الرقم نفسه: في الجروبات المرسل بيبقى في participant،
           // وفي الشات الفردي الرسالة نفسها هي الحساب

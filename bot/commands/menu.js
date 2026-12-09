@@ -26,6 +26,8 @@ const ABOUT = {
   stat: 'Bot statistics',
   video: 'Download a video',
   owner: 'Developer contact',
+  autostatus: 'Auto status view',
+  savestatus: 'Save status media',
   add: 'Add member',
   ava: 'Member photo',
   close: 'Admins only',
