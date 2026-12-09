@@ -164,54 +164,87 @@ module.exports = {
   name: 'menu',
   aliases: ['قائمة', 'الأوامر', 'help', 'مساعدة'],
   category: 'أساسي',
-  description: 'يعرض كل الأوامر مقسّمة بأقسامها',
+  description: 'يعرض الأقسام، وأوامر كل قسم لوحده',
   detail:
     'القائمة بتتبني من ملفات bot/commands وقت التشغيل، فأي أمر جديد بتضيفه بيظهر فيها لوحده. ' +
+    'اكتب .menu لوحدها تشوف الأقسام وأرقامها، و.menu ورقم القسم أو اسمه تشوف أوامر القسم ده. ' +
     'الأوامر والأوصاف إنجليزي وبخط ثابت عشان الأعمدة تطلع مستوية على أي موبايل.',
-  usage: '.menu',
-  examples: ['.menu', '.help'],
-  async run({ reply, commands, prefix, session }) {
+  usage: '.menu / .menu رقم أو اسم القسم',
+  examples: ['.menu', '.menu 2', '.menu INFO'],
+  async run({ reply, commands, prefix, session, args }) {
     const off = session && session.id ? prefs.get(session.id).disabled : [];
     const groups = byCategory(commands);
     const total = groups.reduce((n, [, list]) => n + list.length, 0);
-    const edge = '─'.repeat(WIDTH);
-
-    const title = '  HAYDRA · COMMAND MENU';
-    const lines = [
-      `┌${edge}┐`,
-      `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
-      `└${edge}┘`,
-      '',
-      `  Prefix    ${prefix}`,
-      `  Commands  ${total}`,
-    ];
-
-    for (const [category, list] of groups) {
-      lines.push('');
-      lines.push(heading(CATEGORIES[category] || String(category).toUpperCase()));
-      for (const cmd of list) {
-        const name = `${prefix}${cmd.name}`;
-        const about = aboutOf(cmd) + (off.includes(cmd.name) ? ' (off)' : '');
-        lines.push(` ${name.padEnd(NAME_COL)}${about}`.trimEnd());
-      }
-    }
-
-    lines.push('');
-    lines.push(edge);
-    lines.push(`  ${FOOTER}`);
-
-    // ``` بتخلّي واتساب يعرضه بخط ثابت، فالأعمدة تفضل مستوية
-    const text = ['```', ...lines, '```'].join('\n');
+    const edge = '\u2500'.repeat(WIDTH);
+    const wanted = String((args || []).join(' ')).trim();
     const card = readCard();
 
-    // مفيش صورة؟ النص لوحده زي ما كان بالظبط
-    if (!card) return reply(text);
+    // اسم قسم أو رقمه: بنبعت أوامر القسم ده بس
+    if (wanted) {
+      const found = findSection(groups, wanted);
+      if (!found) return reply(sectionsText(groups, prefix, total));
+      return reply(sectionText(found, { off, prefix, edge }));
+    }
 
-    // النص بيدخل كابشن؟ رسالة واحدة: الصورة + النص
-    if (text.length <= MAX_CAPTION) return reply(text, { image: card });
-
-    // النص أطول من حد الكابشن في واتساب: الصورة بكابشن قصير، وبعدها النص كما هو
-    await reply(`${total} أمر في ${groups.length} أقسام — القائمة تحت.`, { image: card });
-    return reply(text);
+    // من غير اسم: البوستر + كابشن فيه الأقسام وأرقامها
+    const caption = sectionsText(groups, prefix, total);
+    if (card && caption.length <= MAX_CAPTION) return reply(caption, { image: card });
+    return reply(caption);
   },
 };
+
+/** القسم المطلوب: رقمه في القايمة، أو اسمه العربي، أو الاسم الإنجليزي */
+function findSection(groups, wanted) {
+  const text = String(wanted || '').trim();
+  if (!text) return null;
+  const index = Number(text);
+  if (Number.isInteger(index) && index >= 1 && index <= groups.length) {
+    return { index, category: groups[index - 1][0], list: groups[index - 1][1] };
+  }
+  const lower = text.toLowerCase();
+  for (let i = 0; i < groups.length; i += 1) {
+    const category = groups[i][0];
+    const en = String(CATEGORIES[category] || category).toLowerCase();
+    if (category === text || en === lower || en.split(' ')[0] === lower) {
+      return { index: i + 1, category, list: groups[i][1] };
+    }
+  }
+  return null;
+}
+
+/** كابشن الصورة: الأقسام وأرقامها بس — قصير ويدخل في حد واتساب */
+function sectionsText(groups, prefix, total) {
+  const lines = ['HAYDRA \u00b7 COMMAND MENU', '', `Prefix    ${prefix}`, `Commands  ${total}`, ''];
+  groups.forEach(([category, list], i) => {
+    const name = String(CATEGORIES[category] || category).toUpperCase();
+    lines.push(`${i + 1}. ${name} (${list.length})`);
+  });
+  lines.push('');
+  lines.push(`\u0627\u0643\u062a\u0628 ${prefix}menu 1 \u0623\u0648 ${prefix}menu BASIC \u0644\u0639\u0631\u0636 \u0623\u0648\u0627\u0645\u0631 \u0627\u0644\u0642\u0633\u0645.`);
+  return lines.join('\n');
+}
+
+/** رسالة قسم واحد بنفس شكل القايمة القديم بالظبط */
+function sectionText(section, { off, prefix, edge }) {
+  const title = String(CATEGORIES[section.category] || section.category).toUpperCase();
+  const head = `  HAYDRA \u00b7 ${title}`;
+  const lines = [
+    `\u250c${edge}\u2510`,
+    `\u2502${head}${' '.repeat(Math.max(0, WIDTH - head.length))}\u2502`,
+    `\u2514${edge}\u2518`,
+    '',
+    `  Prefix    ${prefix}`,
+    `  Commands  ${section.list.length}`,
+    '',
+    heading(title),
+  ];
+  for (const cmd of section.list) {
+    const name = `${prefix}${cmd.name}`;
+    const about = aboutOf(cmd) + (off.includes(cmd.name) ? ' (off)' : '');
+    lines.push(` ${name.padEnd(NAME_COL)}${about}`.trimEnd());
+  }
+  lines.push('');
+  lines.push(edge);
+  lines.push(`  ${FOOTER}`);
+  return ['```', ...lines, '```'].join('\n');
+}
