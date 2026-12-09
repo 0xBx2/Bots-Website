@@ -20,6 +20,7 @@ const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة ا�
 // ولو وصفه في ملفه إنجليزي أصلاً بياخده منه.
 const ABOUT = {
   sdiag: 'Diagnose a sound sticker',
+  resend: 'Resend a sound sticker as-is',
   setgpp: 'Set group photo',
   staff: 'Group admins',
   topmembers: 'Most active members',

@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v7-sidecar';
+const VERSION = 'v8-resend';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -360,6 +360,14 @@ function installHooks(proto) {
   if (typeof Writer !== 'function') return proto;
 
   proto.Message.encode = function encode(message, writer) {
+    // رسالة وصلتنا وعايزين نبعتها زي ما هي بالحرف: بنكتب بايتها الأصلية زي ما هي
+    if (message && message.__rawBytes && message.__rawBytes.length) {
+      const out = writer || new Writer();
+      const raw = Buffer.from(message.__rawBytes);
+      // بنكتب البايتات زي ما هي من غير أي طول أو تغليف
+      out._push((val, buf, pos) => val.copy(buf, pos), raw.length, raw);
+      return out;
+    }
     // العلامة على الكائن نفسه (زي المرجع)، أو الحقل الصريح __audioSticker134
     const payload = message && (message[SOUND_STICKER_BYTES] || message.__audioSticker134);
     if (!payload) return originalEncode.call(this, message, writer);
@@ -391,6 +399,8 @@ function installHooks(proto) {
       }
       const found = scanField(buffer, 134);
       if (found && found.value) {
+        // بنحفظ بايتات الرسالة الأصلية عشان أمر .resend يبعتها زي ما وصلت
+        if (view) message.__raw = Buffer.from(length === undefined ? view : view.subarray(0, length));
         const envelope = readEnvelope(proto, found.value);
         if (envelope) {
           message.audioStickerMessage = envelope;
