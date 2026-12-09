@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v10-diff';
+const VERSION = 'v11-premium';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -309,9 +309,36 @@ function typeOf(proto, name) {
 function buildEnvelope(proto, { stickerMessage, audioMessage }) {
   const Sticker = typeOf(proto, 'StickerMessage');
   const Audio = typeOf(proto, 'AudioMessage');
-  // زي المرجع بالحرف: بايتات الاستيكر اللي المكتبة عملتها، وبعدها الصوت في الحقل ٢٦
+
+  // الاستيكر الحقيقي شايل premium=0 والإيموجي قبل حقل الصوت (اتأكدنا من استيكر
+  // حقيقي وصله: 24:v0 و 25:b4 وترتيبهم قبل 26). من غيرهم الموبايل مش بيعتبره
+  // استيكر بصوت. البروتوكول بتاعنا واقف عند حقل ٢٣، فبنكتبهم بإيدينا.
+  const premium = stickerMessage && typeof stickerMessage.premium === 'number' ? stickerMessage.premium : 0;
+  const emojis = (stickerMessage && stickerMessage.emojis) || EMOJI;
+
+  // الرسالة الحقيقية بتحدد الأعلام دي صريح (19 و20 و21 بقيمة 0)، فبنعمل زيها
+  for (const flag of ['isAvatar', 'isAiSticker', 'isLottie']) {
+    if (stickerMessage && (stickerMessage[flag] === null || stickerMessage[flag] === undefined)) {
+      stickerMessage[flag] = false;
+    }
+  }
+
+  // الصوت الحقيقي شايل mediaKeyTimestamp (حقل ١٠) والمكتبة مش بتحطه، فبنحطه
+  if (audioMessage && !audioMessage.mediaKeyTimestamp) {
+    audioMessage.mediaKeyTimestamp = Math.floor(Date.now() / 1000);
+  }
+
+  // المكتبة بتحط contextInfo فاضي على الصوت، وده بيطلع حقل ١٧ بطول صفر
+  // مش موجود في الرسالة الحقيقية — فبنشيله.
+  if (audioMessage && audioMessage.contextInfo && Object.keys(audioMessage.contextInfo).length === 0) {
+    delete audioMessage.contextInfo;
+  }
+
+  // بايتات الاستيكر اللي المكتبة عملتها، وبعدها premium وemojis والصوت
   const stickerBytes = Buffer.concat([
     Sticker.encode(stickerMessage).finish(),
+    varintField(24, premium), // premium
+    bytesField(25, Buffer.from(String(emojis), 'utf8')), // emojis
     bytesField(26, Audio.encode(audioMessage).finish()),
   ]);
   const innerMessage = bytesField(26, stickerBytes); // Message { stickerMessage }
