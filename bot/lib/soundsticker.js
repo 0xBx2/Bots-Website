@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v11-premium';
+const VERSION = 'v12-ours';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -526,6 +526,39 @@ function recallRaw(id) {
   return (id && rawStore.get(id)) || null;
 }
 
+// ------------------------------------------------------------------ آخر إرسال
+
+/**
+ * بنحفظ بايتات آخر استيكر بصوت بعتناه بالظبط (وقت الإرسال، بعد التشفير الصح
+ * وقبل ما المكتبة تبعتها) عشان نقدر نقارنها برسالة حقيقية ونشوف إحنا بعتنا إيه.
+ */
+const OUT_FILE = path.join(__dirname, '..', '..', 'data', 'last-sound-sticker.json');
+
+function saveOutgoing(bytes, extra = {}) {
+  try {
+    fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
+    fs.writeFileSync(
+      OUT_FILE,
+      JSON.stringify({ at: Date.now(), bytes: Buffer.from(bytes).toString('base64'), ...extra })
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function recallOutgoing() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(OUT_FILE, 'utf8'));
+    if (saved && saved.bytes) {
+      return { at: saved.at || 0, bytes: Buffer.from(saved.bytes, 'base64'), jid: saved.jid || null };
+    }
+  } catch {
+    /* لسه مفيش إرسال */
+  }
+  return null;
+}
+
 /** الـ hook راكب فعلاً على النسخة دي؟ */
 function hooksReady(proto) {
   return !!(proto && proto.Message && proto.Message.__haydraSoundSticker);
@@ -636,6 +669,8 @@ module.exports = {
   createStreamingSidecar,
   rememberIncoming,
   recallRaw,
+  saveOutgoing,
+  recallOutgoing,
   rawOf,
   SOUND_STICKER_BYTES,
   soundHash,

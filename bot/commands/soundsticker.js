@@ -181,6 +181,13 @@ module.exports = {
         reply('نسخة المكتبة مفيهاش relayMessage، فاستيكر الصوت مش هيتبعت. باقي الاستيكرات شغالة عادي.');
         return;
       }
+      // بنحفظ البايتات اللي هتتبعت بالظبط قبل الإرسال، عشان .sdiff يقدر
+      // يقارنها برسالة حقيقية ويشوف إحنا بعتنا إيه فعلًا
+      try {
+        sound.saveOutgoing(proto.Message.encode(content).finish(), { jid });
+      } catch {
+        /* مش مشكلة — المقارنة بس */
+      }
       try {
         await sock.relayMessage(jid, content, { messageId: message.key.id });
       } finally {
