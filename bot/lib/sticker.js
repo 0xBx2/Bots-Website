@@ -147,15 +147,22 @@ function webpIsAnimated(webp) {
  */
 /** EXIF واتساب: اسم الباكدج والمؤلف — ده اللي واتساب بيقراه ويعرضه */
 function packExif(pack, author, extra) {
-  const json = JSON.stringify({
-    'sticker-pack-id': 'com.haydra.bot',
-    'sticker-pack-name': String(pack || 'Haydra'),
-    'sticker-pack-publisher': String(author || '0xBx2'),
-    emojis: (extra && extra.emojis) || ['🙂'],
-    // استيكرات الصوت: واتساب بيقرا منها بصمة الصوت
-    ...(extra || {}),
-  });
-  return Buffer.concat([EXIF_TEMPLATE, Buffer.from(json, 'utf8')]);
+  const json = Buffer.from(
+    JSON.stringify({
+      'sticker-pack-id': 'com.haydra.bot',
+      'sticker-pack-name': String(pack || 'Haydra'),
+      'sticker-pack-publisher': String(author || '0xBx2'),
+      emojis: (extra && extra.emojis) || ['🙂'],
+      // استيكرات الصوت: واتساب بيقرا منها بصمة الصوت
+      ...(extra || {}),
+    }),
+    'utf8'
+  );
+  const exif = Buffer.concat([Buffer.from(EXIF_TEMPLATE), json]);
+  // طول بيانات الـ JSON لازم يتكتب في الـ IFD (offset ١٤)، وإلا أي قارئ EXIF
+  // بيقرا صفر بايت ومش بيلاقي اسم الباكدج ولا بصمة الصوت
+  exif.writeUIntLE(json.length, 14, 4);
+  return exif;
 }
 
 function withPack(webp, pack, author, extra) {
@@ -190,6 +197,139 @@ function withPack(webp, pack, author, extra) {
   head.writeUInt32LE(body.length + 4, 4);
   head.write('WEBP', 8, 'ascii');
   return Buffer.concat([head, body]);
+}
+
+/** chunks ملف WebP، أو null لو الملف مقطوع أو مش سليم */
+function webpChunks(webp) {
+  if (!webp || webp.length < 12) return null;
+  const chunks = [];
+  let offset = 12; // بعد RIFF + الطول + WEBP
+  while (offset + 8 <= webp.length) {
+    const type = webp.toString('ascii', offset, offset + 4);
+    const length = webp.readUInt32LE(offset + 4);
+    const end = offset + 8 + length + (length % 2);
+    if (end > webp.length) return null;
+    chunks.push({ type, length, data: webp.subarray(offset + 8, offset + 8 + length) });
+    offset = end;
+  }
+  if (offset !== webp.length) return null;
+  return chunks;
+}
+
+/**
+ * بيقرا بيانات الباكدج من chunk الـ EXIF بالطريقة اللي أي قارئ EXIF بيقراها:
+ * ترويسة TIFF، وبعدها الـ IFD فيه مدخل واحد (tag 0x5741) بيقول طول البيانات
+ * ومكانها. لو الطول صفر يبقى مفيش بيانات — وده كان بيخلي اسم الباكدج يضيع.
+ */
+function exifPackOf(exif) {
+  if (!exif || exif.length < 22) return { ok: false, error: 'الـ EXIF قصير' };
+  if (exif[0] !== 0x49 || exif[1] !== 0x49 || exif[2] !== 0x2a || exif[3] !== 0x00) {
+    return { ok: false, error: 'ترويسة الـ EXIF مش TIFF' };
+  }
+  const ifd = exif.readUInt32LE(4);
+  if (ifd + 2 > exif.length) return { ok: false, error: 'مكان الـ IFD غلط' };
+  const entries = exif.readUInt16LE(ifd);
+  if (entries < 1) return { ok: false, error: 'الـ IFD مفيهوش مدخلات' };
+  const entry = ifd + 2;
+  const tag = exif.readUInt16LE(entry);
+  const count = exif.readUInt32LE(entry + 4);
+  const valueAt = exif.readUInt32LE(entry + 8);
+  if (tag !== 0x5741) return { ok: false, error: `التاج ${tag.toString(16)} مش تاج الباكدج` };
+  if (!count) return { ok: false, error: 'طول بيانات الباكدج صفر' };
+  const data = exif.subarray(valueAt, valueAt + count);
+  if (data.length !== count) return { ok: false, error: 'بيانات الباكدج مقطوعة' };
+  let parsed;
+  try {
+    parsed = JSON.parse(data.toString('utf8'));
+  } catch {
+    return { ok: false, error: 'JSON الباكدج مش مقروء' };
+  }
+  return {
+    ok: true,
+    pack: parsed['sticker-pack-name'],
+    author: parsed['sticker-pack-publisher'],
+    emojis: parsed.emojis,
+    json: parsed,
+  };
+}
+
+/** التحقق من الاستيكر قبل الإرسال — بنفك الملف زي ما العميل بيفكه */
+function verifySticker(webp, { pack, author } = {}) {
+  if (!webp || webp.length < 12) return { ok: false, error: 'الاستيكر فاضي' };
+  if (webp.toString('ascii', 0, 4) !== 'RIFF' || webp.toString('ascii', 8, 12) !== 'WEBP') {
+    return { ok: false, error: 'الملف مش WebP' };
+  }
+  const riff = webp.readUInt32LE(4);
+  if (riff !== webp.length - 8) return { ok: false, error: `طول RIFF غلط (${riff} والمتوقع ${webp.length - 8})` };
+  const chunks = webpChunks(webp);
+  if (!chunks) return { ok: false, error: 'chunks الملف مش سليمة' };
+  if (!chunks.length || chunks[0].type !== 'VP8X') return { ok: false, error: 'أول chunk مش VP8X' };
+  if (!(chunks[0].data[0] & 0x08)) return { ok: false, error: 'علم EXIF مش مولّع في VP8X' };
+  if (!chunks.some((c) => c.type === 'VP8 ' || c.type === 'VP8L' || c.type === 'ANMF')) {
+    return { ok: false, error: 'مفيش بيانات صورة جوه الملف' };
+  }
+  const exif = chunks.find((c) => c.type === 'EXIF');
+  if (!exif) return { ok: false, error: 'مفيش EXIF جوه الاستيكر' };
+  const read = exifPackOf(exif.data);
+  if (!read.ok) return read;
+  if (pack && String(read.pack) !== String(pack)) {
+    return { ok: false, error: `اسم الباكدج اللي رجع "${read.pack}" مش "${pack}"` };
+  }
+  if (author && String(read.author) !== String(author)) {
+    return { ok: false, error: `المؤلف اللي رجع "${read.author}" مش "${author}"` };
+  }
+  return { ok: true, pack: read.pack, author: read.author, animated: chunks.some((c) => c.type === 'ANMF') };
+}
+
+/** نفس التحقق بس بمكتبة webpmux (قارئ WebP حقيقي) — لو مسطبة */
+async function verifyWithWebpmux(webp, { pack } = {}) {
+  const lib = webpmux();
+  if (!lib) return { ok: true, skipped: true };
+  try {
+    const img = new lib.Image();
+    await img.load(webp);
+    const exif = img.exif ? Buffer.from(img.exif) : null;
+    if (!exif || !exif.length) return { ok: false, error: 'webpmux مش لاقي EXIF' };
+    // webpmux بيرجّع الـ EXIF كامل، ولو حاطط "Exif\0\0" في الأول بنشيله
+    const start = exif[0] === 0x45 && exif[1] === 0x78 ? exif.indexOf(0x49, 4) : 0;
+    const read = exifPackOf(exif.subarray(start));
+    if (!read.ok) return { ok: false, error: `webpmux: ${read.error}` };
+    if (pack && String(read.pack) !== String(pack)) return { ok: false, error: 'webpmux قرا اسم باكدج تاني' };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: `webpmux مش قادر يفتح الملف: ${String(err.message || '').slice(0, 80)}` };
+  }
+}
+
+/**
+ * بيكتب اسم الباكدج جوه الاستيكر: بـ node-webpmux لو مسطبة، ولو مش مسطبة
+ * بالكود اللي عندنا. وفي الحالتين بنفك الملف بعد الكتابة ونتأكد إن البيانات
+ * بتقرا صح — ولو مش بتقرا، بنرجّع خطأ ومش بنبعت حاجة.
+ */
+async function writePack(webp, pack, author, extra) {
+  const lib = webpmux();
+  let out = null;
+  let via = '';
+  if (lib) {
+    try {
+      const img = new lib.Image();
+      await img.load(webp);
+      img.exif = packExif(pack, author, extra);
+      out = await img.save(null);
+      via = 'webpmux';
+    } catch {
+      out = null; // بنكمل بالكتابة اليدوية
+    }
+  }
+  if (!out || !out.length) {
+    out = withPack(webp, pack, author, extra);
+    via = 'بإيدينا';
+  }
+  const check = verifySticker(out, { pack, author });
+  if (!check.ok) return { ok: false, error: `الاستيكر مش سليم بعد كتابة الاسم (${via}): ${check.error}` };
+  const cross = await verifyWithWebpmux(out, { pack });
+  if (!cross.ok) return { ok: false, error: `التحقق بمكتبة webpmux فشل (${via}): ${cross.error}` };
+  return { ok: true, buffer: out, via, animated: check.animated };
 }
 
 /**
@@ -244,7 +384,7 @@ async function imageToSticker(buffer, { pack, author, extra, fit = 'contain', bl
     }
   }
 
-  return { ok: true, buffer: withPack(webp, pack, author, extra) };
+  return writePack(webp, pack, author, extra);
 }
 
 /**
@@ -283,7 +423,7 @@ async function videoToSticker(buffer, { pack, author, extra, seconds = 3, fps = 
   }
   if (!webp || !webp.length) return { ok: false, error: 'الفيديو طلع فاضي.' };
   if (webp.length > maxBytes) return { ok: false, error: 'الفيديو كبير على واتساب — جرّب فيديو أقصر.' };
-  return { ok: true, buffer: withPack(webp, pack, author, extra) };
+  return writePack(webp, pack, author, extra);
 }
 
 /** سقف الاستيكر اللي بنعدّله — واتساب نفسه بيقبل لحد ميجا */
@@ -302,29 +442,13 @@ async function retake(buffer, { pack, author } = {}) {
   }
   if (buffer.length > MAX_TAKE) return { ok: false, error: 'الاستيكر أكبر من حد واتساب (١ ميجا).' };
 
-  const lib = webpmux();
-  if (!lib) {
-    // مفيش webpmux على السيرفر: بنكتب الـ EXIF بإيدينا زي withPack بالظبط
-    try {
-      const out = withPack(buffer, pack, author);
-      if (!out || !out.length) return { ok: false, error: 'مش قادر أكتب الاسم جوه الاستيكر.' };
-      if (out.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
-      return { ok: true, buffer: out, via: 'بدون webpmux' };
-    } catch (err) {
-      return { ok: false, error: `مش قادر أعدّل الاستيكر: ${String(err.message || '').slice(0, 80)}` };
-    }
-  }
-
   try {
-    const img = new lib.Image();
-    await img.load(buffer);
-    img.exif = packExif(pack, author);
-    const out = await img.save(null);
-    if (!out || !out.length) return { ok: false, error: 'مش قادر أكتب الاسم جوه الاستيكر.' };
-    if (out.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
-    return { ok: true, buffer: out, via: 'webpmux' };
+    const res = await writePack(buffer, pack, author);
+    if (!res.ok) return res;
+    if (res.buffer.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
+    return res;
   } catch (err) {
-    return { ok: false, error: `مش قادر أعدّل الاستيكر: ${err.message}` };
+    return { ok: false, error: `مش قادر أعدّل الاستيكر: ${String(err.message || '').slice(0, 80)}` };
   }
 }
 
@@ -353,6 +477,11 @@ module.exports = {
   stickerToImage,
   withPack,
   packExif,
+  writePack,
+  webpChunks,
+  exifPackOf,
+  verifySticker,
+  verifyWithWebpmux,
   retake,
   MAX_TAKE,
 };
