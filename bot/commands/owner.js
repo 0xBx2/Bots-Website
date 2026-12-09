@@ -8,10 +8,12 @@ const { getOwnerVideo } = require('../lib/ownerVideo');
 // لينك القناة: الكود اللي تحت هو اللي في آخر اللينك — غيّره لو غيّرت قناتك.
 // فيديو الكارت: حط لينكه في OWNER_VIDEO_URL في .env — لو مش موجود أو مش شغال،
 // الكارت بيتبعت لوحده من غير أي رسالة خطأ.
+// كابشن الفيديو: OWNER_VIDEO_CAPTION لو عايز كلامك، وإلا الستايل اللي تحت.
 const GITHUB = '0xBx2';
 const CHANNEL = '0029Vb9pzeUJP20z0qtxvU1a';
 
 const FOOTER = 'Dev By Haydra';
+const CAPTION_LIMIT = 1024; // حد واتساب للكابشن
 const WIDTH = 26; // نفس عرض فواصل المنيو
 const LABEL_COL = 10; // عمود الأسماء، عشان اللينكات تطلع كلها على نفس الخط
 
@@ -57,6 +59,28 @@ module.exports = {
   },
 };
 
+/** كابشن الفيديو: نفس ستايل الكارت ومختصر عشان بيقعد تحت الفيديو */
+function videoCaption() {
+  const custom = String(process.env.OWNER_VIDEO_CAPTION || '').trim();
+  if (custom) return custom.slice(0, CAPTION_LIMIT);
+
+  const edge = '─'.repeat(WIDTH);
+  const title = '  HAYDRA · DEVELOPER';
+  return [
+    '```',
+    `┌${edge}┐`,
+    `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
+    `└${edge}┘`,
+    '',
+    '  Bot by Haydra',
+    row('GitHub', `github.com/${GITHUB}`),
+    '',
+    edge,
+    `  ${FOOTER}`,
+    '```',
+  ].join('\n');
+}
+
 /** بيبعت فيديو الكارت لو OWNER_VIDEO_URL متظبّط وشغال */
 async function sendVideo({ sock, msg }) {
   const url = String(process.env.OWNER_VIDEO_URL || '').trim();
@@ -73,7 +97,7 @@ async function sendVideo({ sock, msg }) {
 
   try {
     const media = video.buffer || fs.readFileSync(video.file);
-    await sock.sendMessage(jid, { video: media, mimetype: 'video/mp4' }, { quoted: msg });
+    await sock.sendMessage(jid, { video: media, mimetype: 'video/mp4', caption: videoCaption() }, { quoted: msg });
   } catch {
     /* الفيديو مش عايز يتبعت — مفيش داعي نزعّل حد */
   } finally {
