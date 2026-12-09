@@ -232,30 +232,43 @@ function dateOf(value) {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 }
 
+const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕';
+// خط فاصل بعرض الكارت تقريبًا
+const CARD_RULE = '─'.repeat(40);
+const CARD_CREDIT = 'Dev By Haydra';
+
+/** اسم المصدر اللي بيظهر جنب اللينك */
+function sourceLabel(url) {
+  const u = String(url || '');
+  if (/youtu\.?be/i.test(u)) return 'YouTube';
+  if (/soundcloud\.com/i.test(u)) return 'SoundCloud';
+  return 'الرابط';
+}
+
 /**
- * كابشن البوستر: الاسم والفنان/القناة والمدة، وبعدها المشاهدات واللايكات
- * وتاريخ النشر — اللي المصدر بيوفّره بس.
+ * كارت الأغنية زي الكارت القديم بالظبط: هيدر، سطر الاسم (والجزء العربي تحته)،
+ * الفنان/القناة، المدة، المشاهدات، اللينك، الخط الفاصل، وسطر التوقيع.
+ * كل السطور بنفس الحجم — مفيش خط كبير وصغير.
  */
-function buildCaption(meta) {
+function buildCard(meta) {
   const title = String(meta.title || 'أغنية').trim();
-  const artist = String(meta.uploader || meta.channel || '').trim();
-  const channel = String(meta.channel || '').trim();
-  const lines = [`🎵 ${title}`];
+  // العنوان اللي جاي "إنجليزي | عربي" بيتقسم سطرين زي الكارت القديم
+  const parts = title.split('|').map((p) => p.trim()).filter(Boolean);
+  const head = parts[0] || title;
+  const second = parts.slice(1).join(' — ');
+  const channel = String(meta.channel || meta.uploader || '').trim();
 
-  // الفنان، والقناة لو مختلفة عنه
-  if (artist && channel && channel !== artist) lines.push(`👤 ${artist} — ${channel}`);
-  else if (artist || channel) lines.push(`👤 ${artist || channel}`);
-
-  if (Number(meta.duration) > 0) lines.push(`⏱ ${clock(meta.duration)}`);
-
-  const stats = [];
-  if (num(meta.view_count)) stats.push(`👁 ${num(meta.view_count)}`);
-  if (num(meta.like_count)) stats.push(`👍 ${num(meta.like_count)}`);
-  if (stats.length) lines.push(stats.join(' · '));
-
-  const date = dateOf(meta.upload_date);
-  if (date) lines.push(`📅 ${date}`);
-
+  const lines = [CARD_HEADER, ''];
+  lines.push(`🔉 الاسم: ${head}${second ? ' |' : ''}`);
+  if (second) lines.push(second);
+  if (channel) lines.push(`👤 الفنان / القناة: ${channel}`);
+  if (Number(meta.duration) > 0) lines.push(`⏱ المدة: ${clock(meta.duration)}`);
+  if (num(meta.view_count)) lines.push(`👁 المشاهدات: ${num(meta.view_count)}`);
+  lines.push('');
+  // LRM في أول سطر اللينك: يتعرض من الشمال لليمين زي الكارت القديم
+  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${meta.webpage_url}`);
+  lines.push(CARD_RULE);
+  lines.push(CARD_CREDIT);
   return lines.join('\n');
 }
 
@@ -282,9 +295,9 @@ module.exports = {
   category: 'معلومات',
   description: 'بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت',
   detail:
-    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر ومعاها كارت المعلومات: ' +
-    'الاسم والفنان والقناة والمدة والمشاهدات واللايكات وتاريخ النشر (اللي المصدر بيوفّره)، ' +
-    'وبعدها ملف الصوت نفسه. التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو ' +
+    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر، وبعدها كارت الأغنية ' +
+    '(الاسم والفنان/القناة والمدة والمشاهدات واللينك)، وبعدها ملف الصوت نفسه. ' +
+    'التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو ' +
     'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
   usage: '.play [اسم الأغنية أو اللينك]',
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
@@ -328,7 +341,7 @@ module.exports = {
       return;
     }
 
-    const caption = buildCaption(meta);
+    const card = buildCard(meta);
     const poster = await fetchPoster(meta.thumbnail);
 
     const audio = await run(
@@ -348,12 +361,18 @@ module.exports = {
 
     const { mime, ext } = audioMime(audio.stdout, meta.ext);
 
+    // البوستر الأول من غير كابشن، وبعده كارت المعلومات لوحده — زي القديم
+    if (poster) {
+      try {
+        await send({ image: poster });
+      } catch (err) {
+        console.error('  مش قادر أبعت البوستر:', err.message);
+      }
+    }
     try {
-      if (poster) await send({ image: poster, caption });
-      else await send({ text: caption });
+      await send({ text: card });
     } catch (err) {
-      console.error('  مش قادر أبعت البوستر:', err.message);
-      await send({ text: caption }).catch(() => null);
+      console.error('  مش قادر أبعت الكارت:', err.message);
     }
 
     try {
