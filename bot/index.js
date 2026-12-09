@@ -66,6 +66,47 @@ function extractText(message) {
   );
 }
 
+/** الـ jid من غير رقم الجهاز: 2010...:12@s.whatsapp.net → 2010...@s.whatsapp.net */
+function bareJid(jid) {
+  if (!jid) return '';
+  const [user, server] = String(jid).split('@');
+  return (String(user || '').split(':')[0] || '') + (server ? '@' + server : '');
+}
+
+/** جلسات «الرسائل لنفسي»: نفس حساب البوت (بالرقم أو بالـ LID) */
+function selfJids(sock, creds) {
+  const ids = new Set();
+  // المكتبة مش بتحط user على السوكيت، فالمصدر الأساسي هو الاعتماد نفسه
+  const me = (creds && creds.me) || (sock && sock.user) || {};
+  if (me.id) ids.add(bareJid(me.id));
+  if (me.lid) ids.add(bareJid(me.lid));
+  return ids;
+}
+
+/**
+ * حد أمان للرسايل اللي بتيجي من نفس الحساب: لو الإرسال رجع من غير id
+ * (أو حصل أي لف غريب) البوت ما يفضلش يرد على نفسه بلا نهاية.
+ */
+function makeSelfBudget(limit = 8, windowMs = 60 * 1000) {
+  let hits = [];
+  let warnedAt = 0;
+  return {
+    allow() {
+      const now = Date.now();
+      hits = hits.filter((t) => now - t < windowMs);
+      if (hits.length >= limit) {
+        if (now - warnedAt > windowMs) {
+          warnedAt = now;
+          console.warn(`  ⚠ أوامر كتير من نفس الحساب (${limit} في ${Math.round(windowMs / 1000)} ثانية) — مش هرد لحد ما تهدى`);
+        }
+        return false;
+      }
+      hits.push(now);
+      return true;
+    },
+  };
+}
+
 async function start() {
   initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
   banner();
@@ -156,8 +197,23 @@ async function start() {
     // المكان بيتحجز قبل أي await: عمرها ما يبقى فيه اتصالين على نفس ملفات الاعتماد
     if (active.has(session.id) || retries.has(session.id)) return;
 
-    const entry = { sock: null, state: 'connecting', phone: session.phone };
+    const entry = {
+      sock: null,
+      state: 'connecting',
+      phone: session.phone,
+      // ids الرسايل اللي البوت نفسه بعتها — عشان ما يردّش على ردّه
+      sentIds: new Set(),
+      selfBudget: makeSelfBudget(),
+    };
     active.set(session.id, entry);
+
+    // الموقع بيسيب السوكيت مفتوح ~1.5 ثانية بعد الربط قبل ما يسلّم الجلسة للبوت.
+    // لو دخلنا في اللحظة دي بيبقى فيه سوكيتين على نفس ملفات الاعتماد.
+    const handoff = 4000 - (Date.now() - Number(session.linked_at || 0));
+    if (handoff > 0) {
+      console.log(`  ⏳ ${session.label} اتـربط لسه — هستنى ${Math.ceil(handoff / 1000)} ثانية لحد ما الموقع يسلّم`);
+      await new Promise((resolve) => setTimeout(resolve, handoff));
+    }
     const ownerPlan = planOf(session.id);
 
     try {
@@ -209,10 +265,32 @@ async function start() {
         }
       });
 
+      /** بنسجل id كل رسالة البوت بيبعتها عشان ما يردّش عليها لما ترجع له */
+      const rememberSent = (sent) => {
+        const id = sent && sent.key && sent.key.id;
+        if (!id) return;
+        entry.sentIds.add(id);
+        if (entry.sentIds.size > 200) entry.sentIds.delete(entry.sentIds.values().next().value);
+      };
+
       sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
         for (const msg of messages) {
-          if (!msg.message || msg.key.fromMe) continue;
+          if (!msg.message || !msg.key) continue;
+          const jid = msg.key.remoteJid;
+          if (!jid) continue;
+
+          // رد البوت نفسه لو رجع له echo: متجاهل بالـ id
+          if (msg.key.id && entry.sentIds.has(msg.key.id)) continue;
+
+          if (msg.key.fromMe) {
+            // مسموح بس في شات «الرسائل لنفسي» لنفس حساب البوت —
+            // رسايله لغيره ما تتحسبش أوامر
+            if (!selfJids(sock, state.creds).has(bareJid(jid))) continue;
+            // حد أمان لو الإرسال رجع من غير id وحصل لف
+            if (!entry.selfBudget.allow()) continue;
+          }
+
           const text = extractText(msg.message).trim();
           if (!text.startsWith(PREFIX)) continue;
 
@@ -220,20 +298,24 @@ async function start() {
           const command = commands.get((rawName || '').toLowerCase());
           if (!command) continue;
 
-          const jid = msg.key && msg.key.remoteJid;
-          if (command.plan === 'unlimited' && ownerPlan !== 'unlimited') {
-            sock.sendMessage(jid, { text: 'الأمر ده في الخطة غير المحدودة — رقّي حسابك من الموقع الأول.' }, { quoted: msg }).catch(() => {});
-            continue;
-          }
           // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
           // بدل ما يبقى unhandled rejection يوقّع العملية
-          const reply = (body) => {
-            if (!jid) return Promise.resolve(null);
-            return sock.sendMessage(jid, { text: body }, { quoted: msg }).catch((err) => {
-              console.error('  مش قادر أبعت الرد:', err.message);
-              return null;
-            });
-          };
+          const reply = (body) =>
+            sock
+              .sendMessage(jid, { text: body }, { quoted: msg })
+              .then((sent) => {
+                rememberSent(sent);
+                return sent;
+              })
+              .catch((err) => {
+                console.error('  مش قادر أبعت الرد:', err.message);
+                return null;
+              });
+
+          if (command.plan === 'unlimited' && ownerPlan !== 'unlimited') {
+            reply('الأمر ده في الخطة غير المحدودة — رقّي حسابك من الموقع الأول.');
+            continue;
+          }
           try {
             await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt });
           } catch (err) {
