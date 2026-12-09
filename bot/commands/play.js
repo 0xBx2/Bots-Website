@@ -1,0 +1,334 @@
+'use strict';
+
+/**
+ * .play — بتحمّل الأغنية (صوت) وتبعت البوستر بتاعها مع الاسم والفنان.
+ *
+ * كل حاجة بتشتغل محليًا بأداة yt-dlp على السيرفر نفسه: مفيش أي API خارجي ولا
+ * مفتاح ولا سيرفر وسيط. الصوت بيتنزّل زي ما هو (m4a/webm/ogg) من غير أي تحويل،
+ * فمش محتاجين ffmpeg خالص.
+ *
+ * الأداة بتتلقى في أول استخدام لو مش موجودة، وبتتحفظ في data/bin عشان تفضل
+ * بعد أي رفع جديد للملفات.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+const { spawn, spawnSync } = require('child_process');
+
+const MAX_AUDIO = 16 * 1024 * 1024; // حد واتساب للصوت
+const MAX_POSTER = 6 * 1024 * 1024;
+const MAX_SECONDS = 20 * 60; // أطول من كده غالبًا مش أغنية
+const PROBE_TIMEOUT = 45 * 1000;
+const DOWNLOAD_TIMEOUT = 150 * 1000;
+const ENGINE_URL = 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux';
+
+const COMMON_ARGS = ['--no-playlist', '--no-warnings', '--no-progress', '--no-cache-dir', '--socket-timeout', '20', '--retries', '2'];
+
+/** مجلد data نفسه اللي فيه قاعدة البيانات — بيفضل بعد أي رفع جديد. */
+function dataDir() {
+  const dbFile = process.env.DB_FILE || path.join(__dirname, '..', '..', 'data', 'haydra.db');
+  return path.dirname(path.resolve(dbFile));
+}
+
+function enginePath() {
+  return path.join(dataDir(), 'bin', 'yt-dlp');
+}
+
+function usable(file) {
+  try {
+    const st = fs.statSync(file);
+    if (!st.isFile() || st.size < 1024 * 1024) return false;
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+    } catch {
+      // الملف موجود بس مش قابل للتنفيذ (رفع من ويندوز مثلًا) — بنصلّحه
+      fs.chmodSync(file, 0o755);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findEngine() {
+  const custom = process.env.YTDLP_PATH;
+  if (custom && usable(custom)) return custom;
+  const local = path.join(__dirname, '..', '..', 'bin', 'yt-dlp');
+  if (usable(local)) return local;
+  const installed = enginePath();
+  if (usable(installed)) return installed;
+  // آخر حل: أداة متسطّبة على النظام
+  const probe = spawnSync('yt-dlp', ['--version'], { timeout: 8000, stdio: 'ignore' });
+  if (probe.status === 0) return 'yt-dlp';
+  return null;
+}
+
+/** تنزيل الأداة مرة واحدة (41 ميجا) — بيرجع المسار أو null. */
+function installEngine(onTick) {
+  const dest = enginePath();
+  const tmp = dest + '.part';
+  return new Promise((resolve) => {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const get = (url, redirects) => {
+      if (redirects > 5) return finish(null);
+      https
+        .get(url, { headers: { 'user-agent': 'haydra-bot' } }, (res) => {
+          if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+            res.resume();
+            return get(res.headers.location, redirects + 1);
+          }
+          if (res.statusCode !== 200) {
+            res.resume();
+            return finish(null);
+          }
+          let got = 0;
+          const out = fs.createWriteStream(tmp);
+          res.on('data', (c) => {
+            got += c.length;
+            if (onTick && got % (10 * 1024 * 1024) < c.length) onTick(got);
+          });
+          res.pipe(out);
+          out.on('finish', () => {
+            out.close(() => {
+              try {
+                fs.chmodSync(tmp, 0o755);
+                fs.renameSync(tmp, dest);
+                return finish(dest);
+              } catch {
+                return finish(null);
+              }
+            });
+          });
+          out.on('error', () => finish(null));
+        })
+        .on('error', () => finish(null));
+    };
+    const finish = (value) => {
+      if (!value) {
+        try { fs.unlinkSync(tmp); } catch { /* مش موجود */ }
+      }
+      resolve(value);
+    };
+    get(ENGINE_URL, 0);
+  });
+}
+
+function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
+  return new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (err) {
+      return resolve({ ok: false, stdout: Buffer.alloc(0), stderr: String(err.message) });
+    }
+    const out = [];
+    let size = 0;
+    let stderr = '';
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) {
+        try { child.kill('SIGKILL'); } catch { /* خلص خلاص */ }
+      }
+    }, timeout);
+    timer.unref?.();
+
+    child.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      out.push(chunk);
+      if (maxBytes && size > maxBytes) {
+        try { child.kill('SIGKILL'); } catch { /* خلص خلاص */ }
+      }
+    });
+    child.stderr.on('data', (chunk) => {
+      // بنحتفظ بآخر جزء بس — رسائل yt-dlp طويلة
+      stderr = (stderr + chunk.toString()).slice(-600);
+    });
+    child.on('error', (err) => {
+      done = true;
+      clearTimeout(timer);
+      resolve({ ok: false, stdout: Buffer.alloc(0), stderr: err.message, tooBig: false });
+    });
+    child.on('close', (code) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      const buffer = Buffer.concat(out);
+      resolve({
+        ok: code === 0 || (maxBytes > 0 && buffer.length >= maxBytes),
+        stdout: buffer,
+        stderr,
+        tooBig: maxBytes > 0 && buffer.length > maxBytes,
+      });
+    });
+  });
+}
+
+function isUrl(text) {
+  return /^https?:\/\//i.test(text);
+}
+
+/** اسم الأغنية والفنان والبوستر — من غير تنزيل. */
+async function probe(bin, target) {
+  const res = await run(bin, [
+    ...COMMON_ARGS,
+    '-s',
+    '-f',
+    'bestaudio[ext=m4a]/bestaudio/best',
+    '--print',
+    '%(.{title,uploader,duration,thumbnail,webpage_url,ext})j',
+    target,
+  ]);
+  const text = res.stdout.toString().trim();
+  const line = text.split('\n').filter((l) => l.trim().startsWith('{')).pop();
+  if (!line) return null;
+  try {
+    const meta = JSON.parse(line);
+    if (!meta || !meta.webpage_url) return null;
+    return meta;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPoster(url) {
+  if (!url) return null;
+  try {
+    const res = await fetch(url, { headers: { 'user-agent': 'haydra-bot' }, signal: AbortSignal.timeout(20000) });
+    if (!res.ok) return null;
+    const type = String(res.headers.get('content-type') || '');
+    if (!type.startsWith('image/')) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (!buf.length || buf.length > MAX_POSTER) return null;
+    return buf;
+  } catch {
+    return null;
+  }
+}
+
+/** نوع الملف من أول بايتات الصوت — من غير أي مكتبة تحويل. */
+function audioMime(buffer, ext) {
+  if (buffer.length > 12 && buffer.slice(4, 8).toString('latin1') === 'ftyp') return { mime: 'audio/mp4', ext: 'm4a' };
+  if (buffer.length > 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
+    return { mime: 'audio/webm', ext: 'webm' };
+  }
+  if (buffer.length > 4 && buffer.slice(0, 4).toString('latin1') === 'OggS') return { mime: 'audio/ogg', ext: 'ogg' };
+  if (buffer.length > 3 && buffer.slice(0, 3).toString('latin1') === 'ID3') return { mime: 'audio/mpeg', ext: 'mp3' };
+  if (String(ext || '').toLowerCase() === 'm4a') return { mime: 'audio/mp4', ext: 'm4a' };
+  return { mime: 'application/octet-stream', ext: ext || 'bin' };
+}
+
+function clock(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/** اسم ملف آمن لو احتجنا نبعته كملف. */
+function safeName(title, ext) {
+  const base = String(title || 'song')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  return `${base || 'song'}.${ext}`;
+}
+
+module.exports = {
+  name: 'play',
+  aliases: ['اغنية', 'أغنية', 'song'],
+  category: 'معلومات',
+  description: 'بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت',
+  detail:
+    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر مكتوب عليها اسم الأغنية والفنان، ' +
+    'وبعدها ملف الصوت نفسه. التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، وبيتقبل الصوت زي ما هو ' +
+    'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
+  usage: '.play [اسم الأغنية أو اللينك]',
+  examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
+  async run({ sock, msg, args, reply }) {
+    const query = String(args.join(' ') || '').trim();
+    if (!query) {
+      reply('اكتب اسم الأغنية أو اللينك بعد الأمر.\nمثال: .play تملي معاك عمرو دياب');
+      return;
+    }
+
+    const jid = msg.key.remoteJid;
+    const send = (content) => sock.sendMessage(jid, content, { quoted: msg });
+
+    let bin = findEngine();
+    if (!bin) {
+      reply('أول مرة: بنزّل أداة التنزيل على السيرفر (حوالي 41 ميجا، مرة واحدة بس)…');
+      bin = await installEngine();
+      if (!bin) {
+        reply('مش قادر أنزّل أداة التنزيل دلوقتي. جرّب تاني بعد شوية، ولو فضلت المشكلة قول للمطوّر.');
+        return;
+      }
+    }
+
+    reply('ثانية بجيب الأغنية…');
+
+    // لينك زي ما هو، أو بحث: يوتيوب الأول وبعدها ساوند كلاود
+    const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
+    let meta = null;
+    for (const target of targets) {
+      meta = await probe(bin, target);
+      if (meta) break;
+    }
+    if (!meta) {
+      reply('مش لاقي الأغنية دي. جرّب تكتب الاسم بشكل أوضح أو ابعت لينك.');
+      return;
+    }
+
+    const duration = Number(meta.duration) || 0;
+    if (duration > MAX_SECONDS) {
+      reply(`الأغنية دي طويلة (${clock(duration)}) — الأقصى ${MAX_SECONDS / 60} دقيقة.`);
+      return;
+    }
+
+    const poster = await fetchPoster(meta.thumbnail);
+    const title = String(meta.title || 'أغنية').trim();
+    const artist = String(meta.uploader || '').trim();
+    const caption = `🎵 ${title}${artist ? `\n👤 ${artist}` : ''}${duration ? `\n⏱ ${clock(duration)}` : ''}`;
+
+    const audio = await run(
+      bin,
+      [...COMMON_ARGS, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', '-', meta.webpage_url],
+      { timeout: DOWNLOAD_TIMEOUT, collect: true, maxBytes: MAX_AUDIO }
+    );
+
+    if (!audio.stdout.length) {
+      reply('الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.');
+      return;
+    }
+    if (audio.tooBig || audio.stdout.length >= MAX_AUDIO) {
+      reply('حجم الأغنية أكبر من 16 ميجا — واتساب مش هيقبلها.');
+      return;
+    }
+
+    const { mime, ext } = audioMime(audio.stdout, meta.ext);
+
+    try {
+      if (poster) await send({ image: poster, caption });
+      else await send({ text: caption });
+    } catch (err) {
+      console.error('  مش قادر أبعت البوستر:', err.message);
+      await send({ text: caption }).catch(() => null);
+    }
+
+    try {
+      if (mime.startsWith('audio/')) {
+        await send({ audio: audio.stdout, mimetype: mime, ptt: false });
+      } else {
+        await send({
+          document: audio.stdout,
+          mimetype: 'application/octet-stream',
+          fileName: safeName(title, ext),
+        });
+      }
+    } catch (err) {
+      console.error('  مش قادر أبعت الصوت:', err.message);
+      await reply('نزّلت الأغنية بس مش قادر أبعتها. جرّب تاني.').catch(() => null);
+    }
+  },
+};
