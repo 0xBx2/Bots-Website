@@ -23,10 +23,15 @@ const autoStatus = require('./lib/status');
 const guards = require('./lib/guards');
 const mediaCache = require('./lib/media-cache');
 const usage = require('./lib/usage');
+const prefs = require('./lib/prefs');
+const topmembers = require('./lib/topmembers');
 const soundSticker = require('./lib/soundsticker');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
+// إشعارات مؤقتة (منع الخاص والغياب) عشان ما نزعجش نفس الشخص كل رسالة
+const pmNotified = new Map();
+const afkNotified = new Map();
 
 // مكتبة تنزيل الميديا بتنده ctx.logger.info في مسار إعادة الطلب — بنسكّته
 // بدل ما نطبع أي حاجة مش مفيدة
@@ -311,6 +316,20 @@ async function start() {
       entry.sock = sock;
       sock.ev.on('creds.update', saveCreds);
 
+      // رفض المكالمات لو صاحب الرقم شغّل .anticall
+      sock.ev.on('call', async (calls) => {
+        if (!prefs.get(session.id).anticall) return;
+        for (const call of calls || []) {
+          if (call.status !== 'offer') continue;
+          try {
+            await sock.rejectCall(call.id, call.from);
+            await sock.sendMessage(call.from, { text: 'مش برد على المكالمات — ابعت رسالة.' });
+          } catch (err) {
+            console.log(`  (مش قادر أرفض المكالمة: ${err.message})`);
+          }
+        }
+      });
+
       sock.ev.on('connection.update', (update) => {
         if (update.connection === 'open') {
           entry.state = 'connected';
@@ -478,6 +497,39 @@ async function start() {
 
           // آخر صورة وآخر صوت لكل واحد — أمر .soundsticker بيجمع الاتنين
           mediaCache.remember(msg);
+          topmembers.remember(msg);
+
+          // منع الخاص: أي حد يبعت في الخاص بياخد رد واحد والبوت بيسيبه
+          if (!jid.endsWith('@g.us') && !fromSelf && prefs.get(session.id).pmblocker) {
+            const key = `pm:${session.id}:${bareJid(msg.key.participant || jid)}`;
+            const last = pmNotified.get(key) || 0;
+            if (Date.now() - last > 12 * 60 * 60 * 1000) {
+              pmNotified.set(key, Date.now());
+              await sock
+                .sendMessage(jid, { text: 'البوت مش بيرد في الخاص — ابعته في جروب أو كلّم صاحب الرقم.' })
+                .catch(() => null);
+            }
+            seen.add(msg.key.id);
+            continue;
+          }
+
+          // AFK: لو حد منشن حد غايب أو رد عليه
+          const afkMap = prefs.get(session.id).afk || {};
+          if (Object.keys(afkMap).length) {
+            const mentioned = (msg.message && msg.message.extendedTextMessage && msg.message.extendedTextMessage.contextInfo && msg.message.extendedTextMessage.contextInfo.mentionedJid) || [];
+            const repliedTo = msg.message && msg.message.extendedTextMessage && msg.message.extendedTextMessage.contextInfo && msg.message.extendedTextMessage.contextInfo.participant;
+            const targets = [...mentioned, repliedTo].filter(Boolean).map(bareJid);
+            const hit = targets.find((t) => afkMap[t] && !(fromSelf && afkMap[t]));
+            if (hit && !fromSelf) {
+              const key = `afk:${session.id}:${hit}:${jid}`;
+              if (Date.now() - (afkNotified.get(key) || 0) > 10 * 60 * 1000) {
+                afkNotified.set(key, Date.now());
+                await sock
+                  .sendMessage(jid, { text: `@${bareJid(hit).split('@')[0]} ${afkMap[hit]}`, mentions: [hit] })
+                  .catch(() => null);
+              }
+            }
+          }
 
           // رسايل «مشاهدة مرة واحدة»: بتنحفظ قبل أي تعامل مع النص
           const opened = viewOnce.unwrapContent(msg.message);
@@ -491,12 +543,37 @@ async function start() {
             console.log(`  (رسالة مشاهدة مرة واحدة من نوع مش مدعوم اتخطّت — ${session.label})`);
           }
 
+          // البادئة ممكن تكون اتغيّرت بأمر .prefix
+          const activePrefix = prefs.get(session.id).prefix || PREFIX;
           const text = extractText(msg.message).trim();
-          if (!text.startsWith(PREFIX)) continue;
 
-          const [rawName, ...args] = text.slice(PREFIX.length).split(/\s+/);
+          // أي رسالة منك بترجّعك من الغياب (غير أمر .afk نفسه)
+          const senderNow = bareJid(msg.key.participant || msg.key.remoteJid || '');
+          const afkNow = prefs.get(session.id).afk || {};
+          if (senderNow && afkNow[senderNow] && !text.startsWith(`${activePrefix}afk`)) {
+            const next = { ...afkNow };
+            delete next[senderNow];
+            prefs.patch(session.id, { afk: next });
+            await sock.sendMessage(jid, { text: 'رجعت 👋' }, { quoted: msg }).catch(() => null);
+          }
+
+          if (!text.startsWith(activePrefix)) continue;
+
+          const [rawName, ...args] = text.slice(activePrefix.length).split(/\s+/);
           const command = commands.get((rawName || '').toLowerCase());
           if (!command) continue;
+
+          // أمر مقفول من صاحب الرقم بـ .disable
+          if (prefs.isDisabled(session.id, command.name)) {
+            await sock
+              .sendMessage(
+                jid,
+                { text: `الأمر ${command.name} مقفول — افتحه بـ ${activePrefix}enable ${command.name}` },
+                { quoted: msg }
+              )
+              .catch(() => null);
+            continue;
+          }
 
           // بنسجل الرسالة قبل التنفيذ عشان ما تتنفذش مرتين لو اتبعتت تاني
           seen.add(msg.key.id);
@@ -544,7 +621,7 @@ async function start() {
               }
               usage.bump(session.id, command.quota);
             }
-            await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt, dir, session, fromSelf });
+            await command.run({ sock, msg, args, text, reply, commands, prefix: activePrefix, startedAt, dir, session, fromSelf });
           } catch (err) {
             console.error('  خطأ في الأمر:', command.name, err.message);
             reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');

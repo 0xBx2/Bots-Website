@@ -35,10 +35,10 @@ module.exports = {
   category: 'أدوات',
   description: 'صورة أو فيديو + صوت = استيكر بصوت',
   detail:
-    'رد على الصورة (أو الفيديو) واكتب .soundsticker — هياخد الصوت من آخر صوت بعتّه في الشات، ' +
-    'أو رد على الصوت وهياخد الصورة من آخر صورة بعتّها. الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، ' +
-    'مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).',
-  usage: '.soundsticker (رد على صورة أو صوت)',
+    'رد على فيديو واكتب .soundsticker — هياخد الفريم والصوت من الفيديو نفسه، مش محتاج تبعت فويس. ' +
+    'ولو رد على صورة، هياخد الصوت من آخر صوت بعتّه في الشات (أو رد على الصوت وهياخد آخر صورة). ' +
+    'الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).',
+  usage: '.soundsticker (رد على فيديو أو صورة أو صوت)',
   examples: ['.soundsticker'],
   async run({ sock, msg, reply }) {
     const jid = msg.key.remoteJid;
@@ -47,6 +47,7 @@ module.exports = {
     let imageBuffer = null;
     let imageKind = null;
     let audioBuffer = null;
+    let videoBuffer = null;
 
     // ١) اللي هو بيرد عليه
     if (quoted) {
@@ -58,9 +59,14 @@ module.exports = {
         if (media && (media.kind === 'image' || media.kind === 'video' || media.kind === 'sticker')) {
           imageBuffer = await downloadQuoted(sock, msg, quoted).catch(() => null);
           imageKind = media.kind;
+          // الفيديو نفسه فيه الصوت — مش محتاجين فويس منفصل
+          if (media.kind === 'video') videoBuffer = imageBuffer;
         }
       }
     }
+
+    // الصوت من الفيديو اللي هو بيرد عليه (لو رد على فيديو)
+    if (videoBuffer) audioBuffer = videoBuffer;
 
     // ٢) الباقي من آخر حاجة بعتها في نفس الشات
     if (!imageBuffer) {

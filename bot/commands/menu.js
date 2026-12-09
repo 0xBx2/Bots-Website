@@ -1,5 +1,7 @@
 'use strict';
 
+const prefs = require('../lib/prefs');
+
 // أسماء الأقسام بالإنجليزي — الأقسام نفسها بتتقرا من ملفات الأوامر،
 // فأي قسم جديد بيظهر باسمه زي ما هو بدل ما يختفي.
 const CATEGORIES = {
@@ -8,14 +10,49 @@ const CATEGORIES = {
   'المطوّر': 'DEVELOPER',
   'إدارة الجروبات': 'GROUP ADMIN',
   'أدوات': 'TOOLS',
+  'ترفيه': 'FUN',
 };
 
 // ترتيب الأقسام في القائمة
-const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة الجروبات', 'أدوات'];
+const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة الجروبات', 'أدوات', 'ترفيه'];
 
 // وصف إنجليزي قصير لكل أمر. الأمر اللي مش هنا بيظهر باسمه لوحده،
 // ولو وصفه في ملفه إنجليزي أصلاً بياخده منه.
 const ABOUT = {
+  antibot: 'Block other bots',
+  setgpp: 'Set group photo',
+  staff: 'Group admins',
+  topmembers: 'Most active members',
+  afk: 'Away message',
+  clear: 'Clear bot cache',
+  q: 'Quote card',
+  anticall: 'Reject calls',
+  pmblocker: 'Block DMs',
+  setwm: 'Set watermark',
+  mediafire: 'MediaFire download',
+  github: 'GitHub info',
+  prefix: 'Change prefix',
+  disable: 'Turn a command off',
+  enable: 'Turn a command on',
+  backup: 'Backup data files',
+  setpp: 'Set bot photo',
+  block: 'Block a number',
+  unblock: 'Unblock a number',
+  vv2: 'Open view-once',
+  attp: 'Text to sticker',
+  tovn: 'Audio to voice note',
+  voicechanger: 'Change voice pitch',
+  groupstatus: 'Post to status',
+  joke: 'Random joke',
+  fact: 'Random fact',
+  truth: 'Truth question',
+  dare: 'Dare',
+  tictactoe: 'Tic-tac-toe',
+  hangman: 'Hangman',
+  trivia: 'Trivia question',
+  wasted: 'WASTED card',
+  stupid: 'STUPID card',
+  simp: 'SIMP card',
   menu: 'All commands',
   ping: 'Speed and uptime',
   viewonce: 'View-once saving',
@@ -116,7 +153,8 @@ module.exports = {
     'الأوامر والأوصاف إنجليزي وبخط ثابت عشان الأعمدة تطلع مستوية على أي موبايل.',
   usage: '.menu',
   examples: ['.menu', '.help'],
-  async run({ reply, commands, prefix }) {
+  async run({ reply, commands, prefix, session }) {
+    const off = session && session.id ? prefs.get(session.id).disabled : [];
     const groups = byCategory(commands);
     const total = groups.reduce((n, [, list]) => n + list.length, 0);
     const edge = '─'.repeat(WIDTH);
@@ -136,7 +174,7 @@ module.exports = {
       lines.push(heading(CATEGORIES[category] || String(category).toUpperCase()));
       for (const cmd of list) {
         const name = `${prefix}${cmd.name}`;
-        const about = aboutOf(cmd);
+        const about = aboutOf(cmd) + (off.includes(cmd.name) ? ' (off)' : '');
         lines.push(` ${name.padEnd(NAME_COL)}${about}`.trimEnd());
       }
     }
