@@ -357,6 +357,72 @@ module.exports = function apiRouter(ctx) {
     res.json({ ok: true, user: { id: target.id, plan } });
   });
 
+  // تفعيل أو شيل صفة الأدمن
+  router.post('/admin/users/:id/admin', (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    if (!req.user.isAdmin) return fail(res, 404, 'الصفحة مش موجودة', 'not_found');
+
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'مستخدم غير صحيح');
+    const target = db.users.byId(id);
+    if (!target) return fail(res, 404, 'المستخدم مش موجود');
+
+    const want = req.body && (req.body.isAdmin === true || req.body.isAdmin === 1 || req.body.isAdmin === '1');
+    // ما ينفعش تشيل الأدمن من حسابك إنت — الحساب كان هيقفل على نفسه
+    if (target.id === req.user.id && !want) {
+      return fail(res, 400, 'مش ممكن تشيل صفة الأدمن من حسابك', 'self');
+    }
+
+    db.users.setAdmin(target.id, want);
+    db.audit.add({
+      userId: req.user.id,
+      action: 'admin.set_admin',
+      meta: JSON.stringify({ target: target.id, to: !!want }),
+      ip: req.ip || null,
+    });
+    res.json({ ok: true, user: { id: target.id, isAdmin: !!want } });
+  });
+
+  // فصل رقم من أي حساب (بيسيب الملفات والصف)
+  router.post('/admin/sessions/:id/disconnect', async (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    if (!req.user.isAdmin) return fail(res, 404, 'الصفحة مش موجودة', 'not_found');
+
+    const session = db.sessions.byId(req.params.id);
+    if (!session || session.status === 'removed') return fail(res, 404, 'الجلسة مش موجودة');
+
+    await manager.stop(session.id);
+    db.sessions.setStatus(session.id, 'disconnected', 'فصلها الأدمن');
+    sessionStatus.markDisconnected(session.id, 'فصلها الأدمن');
+    db.audit.add({
+      userId: req.user.id,
+      action: 'admin.session_disconnect',
+      meta: JSON.stringify({ session: session.id, owner: session.user_id }),
+      ip: req.ip || null,
+    });
+    res.json({ ok: true });
+  });
+
+  // حذف رقم من أي حساب (بيمسح الملفات والصف)
+  router.post('/admin/sessions/:id/delete', async (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    if (!req.user.isAdmin) return fail(res, 404, 'الصفحة مش موجودة', 'not_found');
+
+    const session = db.sessions.byId(req.params.id);
+    if (!session || session.status === 'removed') return fail(res, 404, 'الجلسة مش موجودة');
+
+    await manager.stop(session.id);
+    manager.removeFiles(session.id);
+    db.sessions.remove(session.id);
+    db.audit.add({
+      userId: req.user.id,
+      action: 'admin.session_delete',
+      meta: JSON.stringify({ session: session.id, owner: session.user_id, phone: session.phone }),
+      ip: req.ip || null,
+    });
+    res.json({ ok: true });
+  });
+
   // أي مسار API مش معروف يرد JSON، مش صفحة HTML من راوتر الصفحات
   router.use((req, res) => fail(res, 404, 'المسار مش موجود', 'not_found'));
 

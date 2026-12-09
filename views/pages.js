@@ -541,35 +541,79 @@ function commandsPage({ groups, prefix }) {
 </section>`;
 }
 
-function adminPage({ me, users, counts }) {
+function adminPage({ me, users, counts, sessions, plans }) {
+  const planClass = (plan) => (plan === 'unlimited' ? 'status--live' : plan === 'paid' ? 'status--pending' : 'status--off');
+  const planName = (plan) => {
+    const found = plans.find((p) => p.id === plan);
+    return found ? found.name : plan;
+  };
+
+  const planButtons = (u) =>
+    plans
+      .map((p) => {
+        const active = u.plan === p.id;
+        return `<button class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
+                  data-plan-user="${u.id}" data-plan="${esc(p.id)}" data-plan-label="${esc(p.name)}"
+                  ${active ? 'disabled' : ''}>${esc(p.name)}</button>`;
+      })
+      .join(' ');
+
   const rows = users.map((u) => {
-    const unlimited = u.plan === 'unlimited';
     const isMe = u.id === me.id;
     return `<tr data-user-row="${u.id}">
       <td>
-        <span class="admin-name">${esc(u.name)}${isMe ? ' <span class="tag mono">أنت</span>' : ''}</span>
+        <span class="admin-name">${esc(u.name)}${isMe ? ' <span class="tag mono">أنت</span>' : ''}${
+          u.is_admin ? ' <span class="tag mono">أدمن</span>' : ''
+        }</span>
         <span class="admin-email mono" dir="ltr">${esc(u.email)}</span>
       </td>
-      <td><span class="status ${unlimited ? 'status--live' : 'status--off'}"><i></i>${unlimited ? 'غير المحدودة' : 'المجانية'}</span></td>
+      <td><span class="status ${planClass(u.plan)}"><i></i>${esc(planName(u.plan))}</span></td>
       <td class="mono">${u.session_count}${u.linked_count ? ` <span class="admin-linked">(${u.linked_count} متصل)</span>` : ''}</td>
       <td>${u.email_verified ? '<span class="admin-ok">مفعّل</span>' : '<span class="admin-no">غير مفعّل</span>'}</td>
-      <td class="mono">${new Date(u.created_at).toISOString().slice(0, 10)}</td>
+      <td class="mono" dir="ltr">${new Date(u.created_at).toISOString().slice(0, 10)}</td>
       <td class="admin-action">
-        <button class="btn btn-xs ${unlimited ? 'btn-ghost danger' : 'btn-primary'}"
-                data-plan-user="${u.id}" data-plan="${unlimited ? 'free' : 'unlimited'}"
-                data-plan-label="${unlimited ? 'المجانية' : 'غير المحدودة'}">
-          ${unlimited ? 'رجّع للمجانية' : 'فعّل غير المحدودة'}
+        ${planButtons(u)}
+        <button class="btn btn-xs btn-ghost ${u.is_admin ? 'danger' : ''}"
+                data-admin-user="${u.id}" data-admin="${u.is_admin ? '0' : '1'}"
+                ${isMe ? 'disabled title="مش ممكن تشيل الأدمن من حسابك"' : ''}>
+          ${u.is_admin ? 'شيل الأدمن' : 'خليه أدمن'}
         </button>
       </td>
     </tr>`;
   }).join('');
+
+  const statusBadge = (status) => {
+    if (status === 'linked') return '<span class="status status--live"><i></i>مربوط</span>';
+    if (status === 'pending') return '<span class="status status--pending"><i></i>مستني الكود</span>';
+    return '<span class="status status--off"><i></i>مفصول</span>';
+  };
+
+  const sessionRows = sessions.length
+    ? sessions
+        .map(
+          (s) => `<tr data-session-row="${esc(s.id)}">
+        <td>
+          <span class="admin-name mono" dir="ltr">+${esc(s.phone)}</span>
+          <span class="admin-email">${esc(s.label)}</span>
+        </td>
+        <td><span class="admin-email mono" dir="ltr">${esc(s.user_email)}</span></td>
+        <td>${statusBadge(s.status)}</td>
+        <td class="mono" dir="ltr">${s.linked_at ? new Date(s.linked_at).toISOString().slice(0, 16).replace('T', ' ') : '—'}</td>
+        <td class="admin-action">
+          <button class="btn btn-xs btn-ghost" data-session-disconnect="${esc(s.id)}">فصل</button>
+          <button class="btn btn-xs btn-ghost danger" data-session-delete="${esc(s.id)}">حذف</button>
+        </td>
+      </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="5"><span class="admin-no">مفيش أرقام على المنصة دلوقتي.</span></td></tr>`;
 
   return `
 <section class="page-head page-head--tight">
   <div class="wrap">
     <span class="eyebrow">الإدارة</span>
     <h1>لوحة الإدارة.</h1>
-    <p class="lede">حسابك بس اللي بيشوف الصفحة دي، والتحقق منها بيحصل على السيرفر قبل ما الصفحة تترسم أصلًا.</p>
+    <p class="lede">كل الحسابات والأرقام في مكان واحد. الحماية على السيرفر: أي حساب مش أدمن بياخد 404 ومش بيشوف الصفحة أصلًا.</p>
   </div>
 </section>
 
@@ -577,14 +621,14 @@ function adminPage({ me, users, counts }) {
   <div class="wrap">
     <div class="stats">
       <div class="stat"><span class="stat-label mono">المستخدمون</span><span class="stat-value mono">${counts.users}</span></div>
-      <div class="stat"><span class="stat-label mono">الأرقام المربوطة</span><span class="stat-value mono">${counts.sessions}</span></div>
-      <div class="stat"><span class="stat-label mono">متصل الآن</span><span class="stat-value mono">${counts.linked}</span></div>
+      <div class="stat"><span class="stat-label mono">الأرقام</span><span class="stat-value mono">${counts.sessions}</span></div>
+      <div class="stat"><span class="stat-label mono">مربوط</span><span class="stat-value mono">${counts.linked}</span></div>
       <div class="stat"><span class="stat-label mono">أدمن</span><span class="stat-value mono">${counts.admins}</span></div>
     </div>
 
     <div class="panel panel--list">
       <div class="panel-head">
-        <h2>المستخدمون</h2>
+        <h2>الحسابات</h2>
         <span class="tag mono">${users.length}</span>
       </div>
       <div class="admin-scroll">
@@ -594,7 +638,7 @@ function adminPage({ me, users, counts }) {
               <th>المستخدم</th>
               <th>الخطة</th>
               <th>الأرقام</th>
-              <th>البريد</th>
+              <th>البريد مفعّل؟</th>
               <th>تاريخ التسجيل</th>
               <th></th>
             </tr>
@@ -602,7 +646,29 @@ function adminPage({ me, users, counts }) {
           <tbody>${rows}</tbody>
         </table>
       </div>
-      <p class="admin-note">تفعيل الخطة بيفتح له أرقام غير محدودة على طول، والفصل بيرجّعه للمجانية برقم واحد. كل تغيير بيتسجل في <span class="mono">audit_log</span>.</p>
+      <p class="admin-note">الخطة بتتغير بضغطة، وصفة الأدمن كمان. كل تغيير بيتسجل في <span class="mono">audit_log</span> باسمك إنت.</p>
+    </div>
+
+    <div class="panel panel--list">
+      <div class="panel-head">
+        <h2>الأرقام على المنصة</h2>
+        <span class="tag mono">${sessions.length}</span>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>الرقم</th>
+              <th>صاحب الرقم</th>
+              <th>الحالة</th>
+              <th>تاريخ الربط</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>${sessionRows}</tbody>
+        </table>
+      </div>
+      <p class="admin-note">«فصل» بيوقف الاتصال ويسيب ملفات الجلسة، و«حذف» بيمسح الملفات والصف نهائيًا. الاتنين بيتسجلوا في <span class="mono">audit_log</span>.</p>
     </div>
 
     <div class="panel cmd-add" data-reveal>

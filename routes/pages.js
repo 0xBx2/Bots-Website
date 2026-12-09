@@ -3,7 +3,7 @@
 const express = require('express');
 const { layout } = require('../views/layout');
 const pages = require('../views/pages');
-const { planFor } = require('../lib/plans');
+const { PLANS, planFor } = require('../lib/plans');
 const { sessions, users } = require('../lib/db');
 const { safeNext } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
@@ -97,6 +97,8 @@ module.exports = function pagesRouter(ctx) {
         me: res.locals.user,
         users: users.listAll(),
         counts: users.counts(),
+        sessions: sessions.listAll(),
+        plans: Object.values(PLANS),
       }),
       scripts: ['/js/admin.js'],
     });
