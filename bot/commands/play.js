@@ -232,9 +232,9 @@ function dateOf(value) {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 }
 
-const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕─────';
+const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕─────╮';
 // خط فاصل بعرض الكارت تقريبًا
-const CARD_RULE = '─'.repeat(28);
+const CARD_RULE = '─'.repeat(29);
 const CARD_CREDIT = 'Dev By Haydra';
 
 /** اسم المصدر اللي بيظهر جنب اللينك */
