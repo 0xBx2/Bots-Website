@@ -125,6 +125,17 @@ function vp8xChunk(width, height) {
 }
 
 /**
+ * "الباكدج | المؤلف" → { pack, author }، وأي جزء ناقص بياخد الافتراضي.
+ * نفس الشكل اللي .sticker بياخده، عشان أوامر الاستيكر كلها تتكلم بنفس اللغة.
+ */
+function splitPack(text, { pack = 'Haydra', author = '0xBx2' } = {}) {
+  const raw = String(text || '').trim();
+  if (!raw) return { pack, author };
+  const [first, ...rest] = raw.split('|');
+  return { pack: (first || '').trim() || pack, author: rest.join('|').trim() || author };
+}
+
+/**
  * الاستيكر متحرك فعلاً ولا ساكن؟ بنقرا chunks الملف: ANIM/ANMF معناها فيه فريمات.
  * ليه ده مهم: واتساب بيعتمد على العلم اللي في الرسالة، ولو العلم مش مطابق للملف
  * الموبايل بيقول "Couldn't download sticker".
@@ -477,6 +488,7 @@ module.exports = {
   stickerToImage,
   withPack,
   packExif,
+  splitPack,
   writePack,
   webpChunks,
   exifPackOf,

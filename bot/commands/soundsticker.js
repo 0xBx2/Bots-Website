@@ -7,12 +7,19 @@
  * وباقي الحاجة من آخر حاجة بعتها في نفس الشات (bot/lib/media-cache.js).
  */
 
-const { quotedInfo, mediaOf, downloadQuoted, imageToSticker, videoToSticker, webpIsAnimated } = require('../lib/sticker');
+const {
+  quotedInfo,
+  mediaOf,
+  downloadQuoted,
+  imageToSticker,
+  videoToSticker,
+  webpIsAnimated,
+  verifySticker,
+  splitPack,
+} = require('../lib/sticker');
 const cache = require('../lib/media-cache');
 const sound = require('../lib/soundsticker');
 
-const PACK = 'Haydra';
-const AUTHOR = '0xBx2';
 // واتساب بيقبل الاستيكر المتحرك لحد ٥٠٠ كيلو — بنسيب مساحة أمان
 const MAX_ANIMATED = 480 * 1024;
 const ANIM_SECONDS = 2;
@@ -23,13 +30,13 @@ const quiet = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}
 const downloadMessage = sound.downloadMessage;
 
 /** صورة أو فيديو أو استيكر → WebP ٥١٢×٥١٢ (متحرك لو المصدر فيديو) */
-async function toStickerBuffer(buffer, kind, hash) {
+async function toStickerBuffer(buffer, kind, hash, pack, author) {
   const extra = { 'sound-sha256': hash };
   if (kind === 'video') {
     // الفيديو بيتحوّل لاستيكر متحرك بفريماته — استيكرات الصوت في واتساب جاية من فيديو
     const anim = await videoToSticker(buffer, {
-      pack: PACK,
-      author: AUTHOR,
+      pack,
+      author,
       extra,
       seconds: ANIM_SECONDS,
       fps: ANIM_FPS,
@@ -39,9 +46,9 @@ async function toStickerBuffer(buffer, kind, hash) {
     // لو ffmpeg مش موجود أو فشل: فريم واحد أحسن من مفيش
     const frame = await sound.firstFrame(buffer);
     if (!frame.ok) return anim.ok ? anim : frame;
-    return imageToSticker(frame.buffer, { pack: PACK, author: AUTHOR, extra });
+    return imageToSticker(frame.buffer, { pack, author, extra });
   }
-  return imageToSticker(buffer, { pack: PACK, author: AUTHOR, extra });
+  return imageToSticker(buffer, { pack, author, extra });
 }
 
 module.exports = {
@@ -53,9 +60,11 @@ module.exports = {
     'رد على فيديو واكتب .soundsticker — الفيديو نفسه بيتحول استيكر متحرك بصوته، مش محتاج تبعت فويس. ' +
     'ولو رد على صورة، هياخد الصوت من آخر صوت بعتّه في الشات (أو رد على الصوت وهياخد آخر صورة). ' +
     'الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).',
-  usage: '.soundsticker (رد على فيديو أو صورة أو صوت)',
-  examples: ['.soundsticker'],
-  async run({ sock, msg, reply }) {
+  usage: '.soundsticker (رد على فيديو أو صورة أو صوت) [الباكدج | المؤلف]',
+  examples: ['.soundsticker', '.soundsticker باكدج حَيدرة | 0xBx2'],
+  async run({ sock, msg, args, reply }) {
+    // اسم الباكدج والمؤلف زي .sticker بالحرف: Haydra / 0xBx2، وأي اسم يكتبه بيتاخد
+    const { pack, author } = splitPack((args || []).join(' '));
     const jid = msg.key.remoteJid;
     const quoted = quotedInfo(msg);
 
@@ -115,9 +124,16 @@ module.exports = {
       return;
     }
 
-    const sticker = await toStickerBuffer(imageBuffer, imageKind, sound.soundHash(ogg.buffer));
+    const sticker = await toStickerBuffer(imageBuffer, imageKind, sound.soundHash(ogg.buffer), pack, author);
     if (!sticker.ok) {
       reply(sticker.error);
+      return;
+    }
+    // بنقرا بيانات الباكدج من الملف اللي هيروح فعلًا قبل أي إرسال — لو مش راجعة
+    // صح مش بنبعت، عشان ما نبعتش استيكر واتساب مش هيعرف يقراه
+    const packCheck = verifySticker(sticker.buffer, { pack, author });
+    if (!packCheck.ok) {
+      reply(`مش هبعت الاستيكر: بيانات الباكدج مش راجعة صح (${packCheck.error})`);
       return;
     }
 
@@ -196,7 +212,9 @@ module.exports = {
       // بنقول المسار اللي اتبنى بيه: الفيديو بيتحول بـ ffmpeg، والصورة بـ sharp،
       // والباكدج بيتكتب بإيدينا (مش محتاجين node-webpmux في المسار ده)
       const via = imageKind === 'video' ? 'فيديو+ffmpeg' : 'صورة+sharp';
-      reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊 · ${via} · ${sound.VERSION}`);
+      reply(
+        `تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊 · ${pack} / ${author} · ${via} · ${sound.VERSION}`
+      );
     } catch (err) {
       reply(`مش قادر أبعت الاستيكر: ${String(err.message || '').slice(0, 120)}`);
     }
