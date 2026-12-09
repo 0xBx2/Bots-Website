@@ -176,7 +176,7 @@ async function probe(bin, target) {
     '-f',
     'bestaudio[ext=m4a]/bestaudio/best',
     '--print',
-    '%(.{title,uploader,duration,thumbnail,webpage_url,ext})j',
+    '%(.{title,uploader,channel,duration,thumbnail,webpage_url,ext,view_count,like_count,upload_date})j',
     target,
   ]);
   const text = res.stdout.toString().trim();
@@ -218,6 +218,47 @@ function audioMime(buffer, ext) {
   return { mime: 'application/octet-stream', ext: ext || 'bin' };
 }
 
+/** أرقام بفواصل: 1234567 → 1,234,567 */
+function num(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return Math.round(n).toLocaleString('en-US');
+}
+
+/** 20100616 → 2010-06-16 */
+function dateOf(value) {
+  const text = String(value || '');
+  if (!/^\d{8}$/.test(text)) return '';
+  return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
+}
+
+/**
+ * كابشن البوستر: الاسم والفنان/القناة والمدة، وبعدها المشاهدات واللايكات
+ * وتاريخ النشر — اللي المصدر بيوفّره بس.
+ */
+function buildCaption(meta) {
+  const title = String(meta.title || 'أغنية').trim();
+  const artist = String(meta.uploader || meta.channel || '').trim();
+  const channel = String(meta.channel || '').trim();
+  const lines = [`🎵 ${title}`];
+
+  // الفنان، والقناة لو مختلفة عنه
+  if (artist && channel && channel !== artist) lines.push(`👤 ${artist} — ${channel}`);
+  else if (artist || channel) lines.push(`👤 ${artist || channel}`);
+
+  if (Number(meta.duration) > 0) lines.push(`⏱ ${clock(meta.duration)}`);
+
+  const stats = [];
+  if (num(meta.view_count)) stats.push(`👁 ${num(meta.view_count)}`);
+  if (num(meta.like_count)) stats.push(`👍 ${num(meta.like_count)}`);
+  if (stats.length) lines.push(stats.join(' · '));
+
+  const date = dateOf(meta.upload_date);
+  if (date) lines.push(`📅 ${date}`);
+
+  return lines.join('\n');
+}
+
 function clock(seconds) {
   const total = Math.max(0, Math.round(Number(seconds) || 0));
   const m = Math.floor(total / 60);
@@ -241,8 +282,9 @@ module.exports = {
   category: 'معلومات',
   description: 'بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت',
   detail:
-    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر مكتوب عليها اسم الأغنية والفنان، ' +
-    'وبعدها ملف الصوت نفسه. التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، وبيتقبل الصوت زي ما هو ' +
+    'اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر ومعاها كارت المعلومات: ' +
+    'الاسم والفنان والقناة والمدة والمشاهدات واللايكات وتاريخ النشر (اللي المصدر بيوفّره)، ' +
+    'وبعدها ملف الصوت نفسه. التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو ' +
     'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
   usage: '.play [اسم الأغنية أو اللينك]',
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
@@ -286,10 +328,8 @@ module.exports = {
       return;
     }
 
+    const caption = buildCaption(meta);
     const poster = await fetchPoster(meta.thumbnail);
-    const title = String(meta.title || 'أغنية').trim();
-    const artist = String(meta.uploader || '').trim();
-    const caption = `🎵 ${title}${artist ? `\n👤 ${artist}` : ''}${duration ? `\n⏱ ${clock(duration)}` : ''}`;
 
     const audio = await run(
       bin,
