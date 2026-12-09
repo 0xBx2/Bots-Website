@@ -102,6 +102,51 @@ function selfJids(sock, creds) {
 }
 
 /**
+ * كل رسالة اتعالجت بتتسجل هنا (ملف في data/ مش في الذاكرة)، فالرسالة الواحدة
+ * تتنفذ مرة واحدة بالظبط — حتى لو نفس الرسالة وصلت مرتين أو البوت اتعاد تشغيله.
+ * ده كمان اللي بيمنع ردود البوت نفسها من إنها تتحول لأوامر وتعمل سلسلة.
+ */
+function createSeenStore(file) {
+  const MAX = 5000;
+  const ids = new Set();
+  let order = [];
+  try {
+    const raw = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    order = raw.slice(-MAX);
+    for (const id of order) ids.add(id);
+    if (raw.length > MAX * 2) fs.writeFileSync(file, order.join('\n') + '\n');
+  } catch {
+    // أول مرة: مفيش ملف
+  }
+  return {
+    has(id) {
+      return !!id && ids.has(String(id));
+    },
+    add(id) {
+      const key = String(id || '');
+      if (!key || ids.has(key)) return;
+      ids.add(key);
+      order.push(key);
+      if (order.length > MAX) {
+        const drop = order.splice(0, order.length - MAX);
+        for (const old of drop) ids.delete(old);
+        try {
+          fs.writeFileSync(file, order.join('\n') + '\n');
+        } catch {
+          /* مش قادر أكتب — الذاكرة كفاية للجلسة دي */
+        }
+        return;
+      }
+      try {
+        fs.appendFileSync(file, key + '\n');
+      } catch {
+        /* نفس الحكاية */
+      }
+    },
+  };
+}
+
+/**
  * حد أمان للرسايل اللي بتيجي من نفس الحساب: لو الإرسال رجع من غير id
  * (أو حصل أي لف غريب) البوت ما يفضلش يرد على نفسه بلا نهاية.
  */
@@ -126,7 +171,10 @@ function makeSelfBudget(limit = 8, windowMs = 60 * 1000) {
 }
 
 async function start() {
-  initDb(process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db'));
+  const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db');
+  initDb(dbFile);
+  // سجل الرسايل المتعالجة جنب قاعدة البيانات عشان يفضل بعد أي restart
+  const seen = createSeenStore(path.join(path.dirname(path.resolve(dbFile)), 'bot-seen.log'));
   banner();
 
   const commands = loadCommands();
@@ -224,7 +272,6 @@ async function start() {
       state: 'connecting',
       phone: session.phone,
       // ids الرسايل اللي البوت نفسه بعتها — عشان ما يردّش على ردّه
-      sentIds: new Set(),
       selfBudget: makeSelfBudget(),
     };
     active.set(session.id, entry);
@@ -285,12 +332,10 @@ async function start() {
         }
       });
 
-      /** بنسجل id كل رسالة البوت بيبعتها عشان ما يردّش عليها لما ترجع له */
+      /** id كل رسالة البوت بيبعتها بيتسجل متعالج — فمش هتتحوّل لأمر لما ترجع له */
       const rememberSent = (sent) => {
         const id = sent && sent.key && sent.key.id;
-        if (!id) return;
-        entry.sentIds.add(id);
-        if (entry.sentIds.size > 200) entry.sentIds.delete(entry.sentIds.values().next().value);
+        if (id) seen.add(id);
       };
 
       /**
@@ -378,8 +423,9 @@ async function start() {
           const jid = msg.key.remoteJid;
           if (!jid) continue;
 
-          // رد البوت نفسه لو رجع له echo: متجاهل بالـ id
-          if (msg.key.id && entry.sentIds.has(msg.key.id)) continue;
+          // الرسالة دي اتعالجت قبل كده (نفس الـ id)؟ متعالجة مرة واحدة بس —
+          // وده بيغطي ردود البوت نفسه لو رجعت له، فمفيش سلسلة
+          if (seen.has(msg.key.id)) continue;
 
           // صاحب الرقم نفسه: في الجروبات المرسل بيبقى في participant،
           // وفي الشات الفردي الرسالة نفسها هي الحساب
@@ -413,11 +459,17 @@ async function start() {
           const command = commands.get((rawName || '').toLowerCase());
           if (!command) continue;
 
+          // بنسجل الرسالة قبل التنفيذ عشان ما تتنفذش مرتين لو اتبعتت تاني
+          seen.add(msg.key.id);
+
           // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
           // بدل ما يبقى unhandled rejection يوقّع العملية
-          const reply = (body) =>
-            sock
-              .sendMessage(jid, { text: body }, { quoted: msg })
+          const reply = (body) => {
+            // مفيش رد يبدأ بالبادئة: لو رجع للبوت ما يبقاش أمر ونبدأ سلسلة
+            const text = String(body == null ? '' : body);
+            const safe = text.startsWith(PREFIX) ? '\u200b' + text : text;
+            return sock
+              .sendMessage(jid, { text: safe }, { quoted: msg })
               .then((sent) => {
                 rememberSent(sent);
                 return sent;
@@ -426,6 +478,7 @@ async function start() {
                 console.error('  مش قادر أبعت الرد:', err.message);
                 return null;
               });
+          };
 
           try {
             // بوابة الخطة: بتتقرأ وقت الأمر نفسه، فتغييرها من /admin بيسري على
