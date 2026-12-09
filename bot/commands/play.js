@@ -234,10 +234,12 @@ function dateOf(value) {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 }
 
-const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕─────╮';
-// خط فاصل بعرض الكارت تقريبًا
-const CARD_RULE = '─'.repeat(29);
+// الفريم قصير عشان ما يلفّش على شاشات الموبايل الضيقة، والخط الفاصل بنفس عرضه
+const CARD_HEADER = '╭──〔 🎵 NOW PLAYING 〕──╮';
+const CARD_RULE = '─'.repeat(24);
 const CARD_CREDIT = 'Dev By Haydra';
+const TITLE_MAX = 52; // أقصى طول لسطر الاسم (مع اللافتة يفضل تحت ٦٤)
+const CHANNEL_MAX = 40; // أقصى طول لاسم الفنان/القناة
 
 // الأمر ده يوتيوب بس — البحث واللينك الاتنين
 const PLAY_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
@@ -255,13 +257,32 @@ function sourceLabel(url) {
  * الفنان/القناة، المدة، المشاهدات، اللينك، الخط الفاصل، وسطر التوقيع.
  * كل السطور بنفس الحجم — مفيش خط كبير وصغير.
  */
+/** عنوان أو اسم فنان نضيف: من غير سطور جديدة أو مسافات زيادة */
+function cleanText(value) {
+  return String(value == null ? '' : value)
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** النص الطويل بيتقصّر بعلامة … بدل ما يلفّ على تلات سطور */
+function clip(text, max) {
+  const s = String(text || '');
+  return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
+}
+
+/** اللينك الطويل بيتكسر عند / أو ? بدل ما يتقطع في نص الكلمة (الحرف مخفي) */
+function breakableUrl(url) {
+  return String(url || '').replace(/([/?&=])/g, '$1\u200b');
+}
+
 function buildCard(meta) {
-  const title = String(meta.title || 'أغنية').trim();
+  const title = cleanText(meta.title) || 'أغنية';
   // العنوان اللي جاي "إنجليزي | عربي" بيتقسم سطرين زي الكارت القديم
-  const parts = title.split('|').map((p) => p.trim()).filter(Boolean);
-  const head = parts[0] || title;
-  const second = parts.slice(1).join(' — ');
-  const channel = String(meta.channel || meta.uploader || '').trim();
+  const parts = title.split('|').map((p) => cleanText(p)).filter(Boolean);
+  const head = clip(parts[0] || title, TITLE_MAX);
+  const second = clip(parts.slice(1).join(' — '), TITLE_MAX);
+  const channel = clip(cleanText(meta.channel || meta.uploader), CHANNEL_MAX);
 
   const lines = [CARD_HEADER, ''];
   lines.push(`🔉 الاسم: ${head}${second ? ' |' : ''}`);
@@ -271,7 +292,7 @@ function buildCard(meta) {
   if (num(meta.view_count)) lines.push(`👁 المشاهدات: ${num(meta.view_count)}`);
   lines.push('');
   // LRM في أول سطر اللينك: يتعرض من الشمال لليمين زي الكارت القديم
-  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${meta.webpage_url}`);
+  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${breakableUrl(meta.webpage_url)}`);
   lines.push(CARD_RULE);
   lines.push(CARD_CREDIT);
   return lines.join('\n');
