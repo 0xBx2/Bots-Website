@@ -381,10 +381,14 @@ async function start() {
           // رد البوت نفسه لو رجع له echo: متجاهل بالـ id
           if (msg.key.id && entry.sentIds.has(msg.key.id)) continue;
 
-          const fromSelf = !!msg.key.fromMe && selfJids(sock, state.creds).has(bareJid(jid));
+          // صاحب الرقم نفسه: في الجروبات المرسل بيبقى في participant،
+          // وفي الشات الفردي الرسالة نفسها هي الحساب
+          const mine = selfJids(sock, state.creds);
+          const senderJid = bareJid(msg.key.participant || msg.key.participantAlt || '');
+          // fromSelf = الرسالة جاية من رقم البوت نفسه (صاحب الحساب)، مش من حد تاني
+          const fromSelf = !!msg.key.fromMe && (!senderJid || mine.has(senderJid));
           if (msg.key.fromMe) {
-            // مسموح بس في شات «الرسائل لنفسي» لنفس حساب البوت —
-            // رسايله لغيره ما تتحسبش أوامر
+            // أوامر صاحب الرقم مقبولة من أي شات (جروبات كمان)، بس من حسابه هو بس
             if (!fromSelf) continue;
             // حد أمان لو الإرسال رجع من غير id وحصل لف
             if (!entry.selfBudget.allow()) continue;
