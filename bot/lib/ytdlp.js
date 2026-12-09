@@ -129,12 +129,78 @@ function installEngine() {
   });
 }
 
+// ── نفس حماية .play: فك الأداة على الهارد، كوكيز اختيارية، وعملاء يوتيوب بديلة ──
+
+/** الأداة مبنية بـ PyInstaller وبتفك نفسها كل تشغيل — بنخليها تفك في data/tmp-yt مش /tmp. */
+function ytTmpDir() {
+  const dir = path.join(dataDir(), 'tmp-yt');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch { /* مش مشكلة */ }
+  return dir;
+}
+
+function sweepStale(maxAgeMs) {
+  for (const dir of [ytTmpDir(), os.tmpdir()]) {
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const name of names) {
+      if (!name.startsWith('_MEI')) continue;
+      const full = path.join(dir, name);
+      try {
+        if (Date.now() - fs.statSync(full).mtimeMs >= maxAgeMs) fs.rmSync(full, { recursive: true, force: true });
+      } catch { /* اتمسح */ }
+    }
+  }
+}
+
+const PYI_RE = /PYI-\d+:ERROR|Failed to extract|decompression resulted/i;
+// لما يوتيوب يحجب السيرفر
+const BLOCKED_RE = /sign in|not a bot|confirm you.?re not|429|too many requests|http error 403|captcha/i;
+const ALT_CLIENTS = ['ios', 'tv', 'web_safari'];
+const clientArgs = (client) => (client ? ['--extractor-args', `youtube:player_client=${client}`] : []);
+const isYoutubeArgs = (args) => args.some((a) => /youtube\.com|youtu\.be|youtube-nocookie\.com|ytsearch/i.test(String(a)));
+
+/** كوكيز يوتيوب الاختيارية (data/cookies.txt) كنسخة مؤقتة، ولليوتيوب بس */
+function prepareCookies(args) {
+  if (!isYoutubeArgs(args)) return null;
+  try {
+    const src = path.join(dataDir(), 'cookies.txt');
+    if (!fs.statSync(src).isFile()) return null;
+    const tmp = path.join(os.tmpdir(), `haydra-ck-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.txt`);
+    fs.copyFileSync(src, tmp);
+    fs.chmodSync(tmp, 0o600);
+    return tmp;
+  } catch {
+    return null;
+  }
+}
+
+/** تشغيل yt-dlp مرة، وفشل الفك (PYI) بيتعاد مرة بعد التنضيف */
+async function run(bin, args, timeout) {
+  let res = await runOnce(bin, args, timeout);
+  if (!PYI_RE.test(String(res.stderr || ''))) return res;
+  console.error('  [video] الأداة نفسها فشلت في الفك (PyInstaller) — بنضّف وبنعيد المحاولة');
+  sweepStale(0);
+  res = await runOnce(bin, args, timeout);
+  if (PYI_RE.test(String(res.stderr || ''))) {
+    console.error('  [video] الأداة لسه مش شغالة. امسح data/bin/yt-dlp وريستارت عشان تتنزّل من جديد.');
+  }
+  return res;
+}
+
+sweepStale(10 * 60 * 1000);
+
 /** تشغيل yt-dlp وانتظار النتيجة */
-function run(bin, args, timeout) {
-  return new Promise((resolve) => {
+function runOnce(bin, args, timeout) {
+  const ck = prepareCookies(args);
+  const dropCookies = () => { if (ck) { try { fs.unlinkSync(ck); } catch { /* اتمسح */ } } };
+  return new Promise((resolve0) => {
+    const resolve = (value) => { dropCookies(); resolve0(value); };
     let child;
     try {
-      child = spawn(bin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, TMPDIR: ytTmpDir() },
+      });
     } catch (err) {
       return resolve({ code: -1, stdout: '', stderr: err.message });
     }
@@ -165,9 +231,12 @@ function run(bin, args, timeout) {
 }
 
 /** معلومات الفيديو قبل التنزيل: العنوان والمدة */
-async function probe(bin, url) {
-  const res = await run(bin, [...COMMON, '-J', url], PROBE_TIMEOUT);
-  if (res.code !== 0) return { ok: false, error: 'مش قادر أقرا اللينك ده. اتأكد إنه شغال ومش خاص.' };
+async function probe(bin, url, client) {
+  const res = await run(bin, [...COMMON, ...clientArgs(client), '-J', url], PROBE_TIMEOUT);
+  if (res.code !== 0) {
+    console.error(`  [video] القراءة فشلت client=${client || 'default'} code=${res.code} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-300)}`);
+    return { ok: false, blocked: BLOCKED_RE.test(String(res.stderr || '')), error: 'مش قادر أقرا اللينك ده. اتأكد إنه شغال ومش خاص.' };
+  }
   let info;
   try {
     info = JSON.parse(res.stdout);
@@ -186,6 +255,7 @@ async function probe(bin, url) {
     duration: Number(info.duration || 0),
     ext: String(info.ext || 'mp4'),
     hasVideo,
+    client: client || '',
   };
 }
 
@@ -197,7 +267,17 @@ async function downloadVideo(url) {
   const bin = findEngine() || (await installEngine());
   if (!bin) return { ok: false, error: 'أداة التنزيل مش موجودة ومش قادر أنزّلها دلوقتي، جرّب بعد شوية.' };
 
-  const info = await probe(bin, url);
+  let info = await probe(bin, url, '');
+  // يوتيوب بس: لو فشل نجرّب عملاء بديلة قبل ما نستسلم
+  if (!info.ok && isYoutubeArgs([url])) {
+    let blocked = !!info.blocked;
+    for (const client of ALT_CLIENTS) {
+      const again = await probe(bin, url, client);
+      if (again.ok) { info = again; break; }
+      if (again.blocked) blocked = true;
+    }
+    if (!info.ok && blocked) return { ok: false, error: 'يوتيوب حاجب السيرفر دلوقتي. جرّب كمان شوية.' };
+  }
   if (!info.ok) return info;
   if (info.duration > MAX_SECONDS) return { ok: false, error: 'الفيديو أطول من ٣٠ دقيقة — مش هينفع يتبعت على واتساب.' };
   if (!info.hasVideo) return { ok: false, error: 'اللينك ده صوت من غير فيديو — لو عايز الصوت استخدم .play' };
@@ -205,6 +285,7 @@ async function downloadVideo(url) {
   const tmp = path.join(os.tmpdir(), `haydra-video-${Date.now()}`);
   const args = [
     ...COMMON,
+    ...clientArgs(info.client),
     // صيغة واحدة جاهزة: mp4 لو موجود، وإلا أحسن حاجة متاحة (من غير دمج)
     '-f',
     'b[ext=mp4]/b',
@@ -228,6 +309,8 @@ async function downloadVideo(url) {
   }
   if (!file) {
     if (res.code !== 0) {
+      console.error(`  [video] التنزيل فشل code=${res.code} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-300)}`);
+      if (BLOCKED_RE.test(String(res.stderr || ''))) return { ok: false, error: 'يوتيوب حاجب السيرفر دلوقتي. جرّب كمان شوية.' };
       return { ok: false, error: 'مش قادر أنزّل الفيديو ده — ممكن يكون خاص أو أكبر من ١٥ ميجا.' };
     }
     return { ok: false, error: 'التنزيل خلص بس الملف مش موجود، جرّب تاني.' };
