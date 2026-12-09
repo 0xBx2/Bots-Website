@@ -19,12 +19,18 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v6-anim';
+const VERSION = 'v7-sidecar';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
 const AUDIO_MIME = 'audio/ogg; codecs=opus';
 const EMOJI = '🔊';
+const SIDECAR_CHUNK = 64 * 1024;
+/**
+ * علامة على كائن الرسالة نفسه: أي Message عليها العلامة دي بيتحوّل وقت التشفير
+ * للحقل ١٣٤ بدل stickerMessage. Symbol قابل للعد عشان يفضل مع أي نسخة ({...message}).
+ */
+const SOUND_STICKER_BYTES = Symbol.for('haydra.sound-sticker.wrapper');
 
 // ------------------------------------------------------------------ ffmpeg
 
@@ -301,15 +307,12 @@ function typeOf(proto, name) {
 function buildEnvelope(proto, { stickerMessage, audioMessage }) {
   const Sticker = typeOf(proto, 'StickerMessage');
   const Audio = typeOf(proto, 'AudioMessage');
-  const stickerBytes = Sticker.encode(stickerMessage).finish();
-  const audioBytes = Audio.encode(audioMessage).finish();
-  const withAudio = Buffer.concat([
-    stickerBytes,
-    varintField(24, 0), // premium = 0
-    bytesField(25, Buffer.from(EMOJI, 'utf8')), // emojis
-    bytesField(26, audioBytes), // audioMessage
+  // زي المرجع بالحرف: بايتات الاستيكر اللي المكتبة عملتها، وبعدها الصوت في الحقل ٢٦
+  const stickerBytes = Buffer.concat([
+    Sticker.encode(stickerMessage).finish(),
+    bytesField(26, Audio.encode(audioMessage).finish()),
   ]);
-  const innerMessage = bytesField(26, withAudio); // Message { stickerMessage }
+  const innerMessage = bytesField(26, stickerBytes); // Message { stickerMessage }
   return bytesField(1, innerMessage); // FutureProofMessage { message }
 }
 
@@ -336,51 +339,6 @@ function readEnvelope(proto, payload) {
 }
 
 /**
- * الرسالة اللي فيها الحقل ١٣٤ بتتحضّر هنا وبس، ومربوطة ببصمة ملف الاستيكر.
- *
- * ليه؟ لأن relayMessage (وأي حاجة في المكتبة) بتقرا شكل الرسالة اللي بتبعتها
- * قبل التشفير: لو شافت الشكل الغريب بتاع ١٣٤ ممكن تطلع stanza غلط والموبايل
- * يقول "Couldn't download sticker". فبنبعتلها استيكر عادي زي أي استيكر،
- * والحقل ١٣٤ بيتحط وقت التشفير بس — على نسخة، والكائن الأصلي مايتلمسش.
- */
-const pending = new Map(); // بصمة الاستيكر → { envelope, at }
-const PENDING_TTL = 5 * 60 * 1000;
-const PENDING_MAX = 20;
-
-function prunePending() {
-  const now = Date.now();
-  for (const [key, item] of pending) {
-    if (now - item.at > PENDING_TTL) pending.delete(key);
-  }
-  while (pending.size > PENDING_MAX) pending.delete(pending.keys().next().value);
-}
-
-function stickerKey(stickerMessage) {
-  const sha = stickerMessage && stickerMessage.fileSha256;
-  if (!sha) return null;
-  return Buffer.from(sha).toString('hex');
-}
-
-/** بيسجّل الحقل ١٣٤ للاستيكر ده ويرجّع دالة تشيله بعد الإرسال */
-function registerEnvelope(stickerMessage, envelope) {
-  const key = stickerKey(stickerMessage);
-  if (!key) return () => {};
-  prunePending();
-  pending.set(key, { envelope, at: Date.now() });
-  return () => {
-    pending.delete(key);
-  };
-}
-
-/** الحقل ١٣٤ الجاهز للاستيكر ده، لو اتسجل */
-function envelopeFor(message) {
-  const key = stickerKey(message && message.stickerMessage);
-  if (!key) return null;
-  const found = pending.get(key);
-  return found ? found.envelope : null;
-}
-
-/**
  * hook في الذاكرة على proto.Message:
  * — encode: أي رسالة فيها __audioSticker134 بتتحول للحقل ١٣٤ بدل stickerMessage
  * — decode: الحقل ١٣٤ بيترجع audioStickerMessage بدل ما يضيع
@@ -402,8 +360,8 @@ function installHooks(proto) {
   if (typeof Writer !== 'function') return proto;
 
   proto.Message.encode = function encode(message, writer) {
-    // إما حقل صريح على الكائن، أو استيكر مسجّل في الجدول (الطريق العادي)
-    const payload = (message && message.__audioSticker134) || envelopeFor(message);
+    // العلامة على الكائن نفسه (زي المرجع)، أو الحقل الصريح __audioSticker134
+    const payload = message && (message[SOUND_STICKER_BYTES] || message.__audioSticker134);
     if (!payload) return originalEncode.call(this, message, writer);
     const clean = { ...message };
     delete clean.__audioSticker134;
@@ -473,16 +431,68 @@ async function downloadMessage(sock, message) {
   return download(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage, logger: quietLogger });
 }
 
+/**
+ * streamingSidecar للصوت: HMAC-SHA256 مقصوص على ١٠ بايت لكل بلوك ٦٤ كيلو من
+ * الملف المشفّر، متسلسل مع الـ ١٦ بايت اللي قبله (والـ IV في أول بلوك).
+ * بنعيد التشفير بنفس mediaKey ونقارن البصمة قبل ما نعتمد الناتج.
+ */
+async function createStreamingSidecar(audio, mediaKey, fileEncSha256) {
+  const baileys = await import('haydraxbaileys');
+  const getMediaKeys = baileys.getMediaKeys;
+  if (typeof getMediaKeys !== 'function') throw new Error('المكتبة مفيهاش getMediaKeys.');
+  const { iv, cipherKey, macKey } = await getMediaKeys(Buffer.from(mediaKey), 'audio');
+  if (!iv || !cipherKey || !macKey) throw new Error('مش قادر أطلع مفاتيح الصوت.');
+
+  const cipher = crypto.createCipheriv('aes-256-cbc', cipherKey, iv);
+  const encrypted = Buffer.concat([cipher.update(audio), cipher.final()]);
+  const mac = crypto.createHmac('sha256', macKey).update(iv).update(encrypted).digest().subarray(0, 10);
+  const hash = crypto.createHash('sha256').update(encrypted).update(mac).digest();
+  const expected = Buffer.from(fileEncSha256);
+  if (hash.length !== expected.length || !crypto.timingSafeEqual(hash, expected)) {
+    throw new Error('الصوت المشفّر مش مطابق لللي اترفع على السيرفر.');
+  }
+
+  const parts = [];
+  for (let start = 0; start < encrypted.length; start += SIDECAR_CHUNK) {
+    const previous = start === 0 ? iv : encrypted.subarray(start - 16, start);
+    const chunk = encrypted.subarray(start, start + SIDECAR_CHUNK);
+    parts.push(crypto.createHmac('sha256', macKey).update(previous).update(chunk).digest().subarray(0, 10));
+  }
+  return Buffer.concat(parts);
+}
+
+/** بيرفع الصوت وبيحط عليه streamingSidecar — زي uploadStickerAudio في المرجع */
+async function prepareStickerAudio(audioBuffer, uploadOptions) {
+  const baileys = await import('haydraxbaileys');
+  const prepare = baileys.prepareWAMessageMedia;
+  if (typeof prepare !== 'function') throw new Error('المكتبة مفيهاش prepareWAMessageMedia.');
+  const media = await prepare({ audio: audioBuffer, mimetype: AUDIO_MIME, seconds: 1 }, uploadOptions);
+  const audioMessage = media && media.audioMessage;
+  if (!audioMessage || !audioMessage.mediaKey || !audioMessage.fileEncSha256) {
+    throw new Error('مش قادر أرفع الصوت.');
+  }
+  audioMessage.streamingSidecar = await createStreamingSidecar(
+    audioBuffer,
+    audioMessage.mediaKey,
+    audioMessage.fileEncSha256
+  );
+  return audioMessage;
+}
+
 /** استيكر + صوت → رسالة واحدة جاهزة للإرسال */
 async function buildSoundSticker(proto, { stickerMessage, audioMessage }) {
   installHooks(proto);
   if (!hooksReady(proto)) {
     throw new Error('نسخة المكتبة دي مش بتدعم استيكر الصوت — باقي الاستيكرات شغالة عادي.');
   }
-  const envelope = buildEnvelope(proto, { stickerMessage, audioMessage });
-  const release = registerEnvelope(stickerMessage, envelope);
-  // الرسالة اللي بتروح للمكتبة استيكر عادي ١٠٠٪ — الحقل ١٣٤ بيتحط وقت التشفير
-  return { message: { stickerMessage }, release };
+  const wrapper = buildEnvelope(proto, { stickerMessage, audioMessage });
+  // الرسالة اللي بتروح للمكتبة استيكر عادي ١٠٠٪، والحقل ١٣٤ بيتحط وقت التشفير.
+  // العلامة بتتحط على كائن الرسالة نفسه عشان المكتبة تشوفه وتكتب mediatype="sticker".
+  const mark = (target) => {
+    if (target) target[SOUND_STICKER_BYTES] = wrapper;
+    return target;
+  };
+  return { message: { stickerMessage }, wrapper, mark, release: () => {} };
 }
 
 /** بصمة الصوت اللي واتساب بيتأكد بيها إن الصوت بتاع الاستيكر */
@@ -510,6 +520,9 @@ module.exports = {
   buildEnvelope,
   readEnvelope,
   buildSoundSticker,
+  prepareStickerAudio,
+  createStreamingSidecar,
+  SOUND_STICKER_BYTES,
   soundHash,
   scanField,
   scanFields,

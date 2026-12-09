@@ -142,42 +142,47 @@ module.exports = {
         return;
       }
       const uploadOptions = { upload, logger: quiet, jid, mediaUploadTimeoutMs: 60 * 1000 };
-      // بنقرا من الملف نفسه: متحرك ولا ساكن. العلم لازم يطابق البايتات،
-      // وإلا الموبايل بيقول "Couldn't download sticker".
+      // بنقرا من الملف نفسه: متحرك ولا ساكن. العلم لازم يطابق البايتات.
       const animated = webpIsAnimated(sticker.buffer);
-      const visual = await prepare(
-        { sticker: sticker.buffer, isAnimated: animated, width: 512, height: 512, mimetype: 'image/webp' },
-        uploadOptions
-      );
-      const audioMedia = await prepare(
-        { audio: ogg.buffer, mimetype: sound.AUDIO_MIME, ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
-        uploadOptions
-      );
-      if (!visual || !visual.stickerMessage || !audioMedia || !audioMedia.audioMessage) {
-        reply('مش قادر أجهّز الميديا — الاستيكر أو الصوت ما اترفعوش صح. جرّب تاني.');
+
+      // نفس ترتيب المرجع: الاتنين بيترفعوا مع بعض، والصوت بياخد streamingSidecar
+      const [visual, audioMessage] = await Promise.all([
+        prepare({ sticker: sticker.buffer, isAnimated: animated, width: 512, height: 512 }, uploadOptions),
+        sound.prepareStickerAudio(ogg.buffer, uploadOptions),
+      ]);
+      if (!visual || !visual.stickerMessage) {
+        reply('مش قادر أرفع الاستيكر — جرّب تاني.');
         return;
       }
-      visual.stickerMessage.isAnimated = animated;
-      visual.stickerMessage.stickerSentTs = Date.now();
+      audioMessage.seconds = Math.max(1, Math.ceil(ogg.seconds));
 
+      if (typeof baileys.generateWAMessageFromContent !== 'function') {
+        reply('نسخة المكتبة مفيهاش generateWAMessageFromContent، فاستيكر الصوت مش هيتبعت. باقي الاستيكرات شغالة عادي.');
+        return;
+      }
+      const message = baileys.generateWAMessageFromContent(jid, visual, { userJid: sock.user && sock.user.id });
+      const content = message && message.message;
+      if (!content || !content.stickerMessage || !message.key || !message.key.id) {
+        reply('مش قادر أجهّز الرسالة — جرّب تاني.');
+        return;
+      }
+      content.stickerMessage.isAnimated = animated;
+      content.stickerMessage.stickerSentTs = Date.now();
+
+      // stickerMessage بيفضل على الكائن عشان المكتبة تكتب mediatype="sticker" في الـ stanza،
+      // ووقت التشفير بيتشال ويتحط مكانه الحقل ١٣٤.
       const built = await sound.buildSoundSticker(proto, {
-        stickerMessage: visual.stickerMessage,
-        audioMessage: audioMedia.audioMessage,
+        stickerMessage: content.stickerMessage,
+        audioMessage,
       });
+      built.mark(content);
 
-      // sendMessage بتمشي على generateWAMessageContent اللي بتصنّف الرسالة من
-      // مفاتيحها، وأي شكل مش عارفه بترمي "Invalid media type". فبنبعت من
-      // المستوى اللي تحت (relayMessage) اللي بياخد رسالة البروتوكول زي ما هي
-      // وبيشفّرها بـ encodeWAMessage — وهناك الـ hook بيحط الحقل ١٣٤.
       if (typeof sock.relayMessage !== 'function') {
         reply('نسخة المكتبة مفيهاش relayMessage، فاستيكر الصوت مش هيتبعت. باقي الاستيكرات شغالة عادي.');
         return;
       }
-      const messageId =
-        typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user && sock.user.id) : undefined;
       try {
-        // استيكر عادي في الشكل — الحقل ١٣٤ بيتحط وقت التشفير جوه المكتبة
-        await sock.relayMessage(jid, built.message, { messageId });
+        await sock.relayMessage(jid, content, { messageId: message.key.id });
       } finally {
         if (typeof built.release === 'function') built.release();
       }
