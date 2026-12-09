@@ -392,9 +392,10 @@ async function start() {
           const kind = viewOnce.contentKind(opened.node, getContentType);
           const mediaKey = kind && Object.keys(viewOnce.KINDS).find((k) => viewOnce.KINDS[k] === kind);
           const media = mediaKey && opened.node ? opened.node[mediaKey] : null;
-          if (media && (opened.viewOnce || media.viewOnce === true)) {
+          // اللي هو نفسه يبعته مش «وارد» — بنحفظ اللي جاي من الناس بس
+          if (!msg.key.fromMe && media && (opened.viewOnce || media.viewOnce === true)) {
             await handleViewOnce({ msg, kind, media });
-          } else if (opened.viewOnce) {
+          } else if (!msg.key.fromMe && opened.viewOnce) {
             console.log(`  (رسالة مشاهدة مرة واحدة من نوع مش مدعوم اتخطّت — ${session.label})`);
           }
 
