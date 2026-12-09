@@ -47,9 +47,12 @@ module.exports = {
       return;
     }
 
-    const raw = node.__raw;
+    // الرد نفسه غالبًا جاي بصورة الاستيكر بس (واتساب بيشيل الصوت)،
+    // فبندور على البايتات اللي حفظناها وقت وصول الاستيكر بالـ id
+    const stanzaId = (quoted.info && quoted.info.stanzaId) || null;
+    const raw = (node.__raw && node.__raw.length ? node.__raw : null) || sound.recallRaw(stanzaId);
     if (!raw || !raw.length) {
-      reply('مفيش البايتات الأصلية للرسالة دي عندي — يمكن وصلت قبل آخر تشغيل. ابعتلي استيكر جديد ورد عليه على طول.');
+      reply('مفيش البايتات الأصلية للاستيكر ده عندي — لازم يكون وصل للبوت بعد آخر تحديث. ابعتلي استيكر بصوت جديد ورد عليه على طول.');
       return;
     }
     if (typeof sock.relayMessage !== 'function') {

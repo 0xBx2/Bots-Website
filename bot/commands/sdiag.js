@@ -6,6 +6,7 @@
  */
 
 const { quotedInfo, downloadQuoted } = require('../lib/sticker');
+const sound = require('../lib/soundsticker');
 
 function hostOf(url) {
   try {
@@ -46,8 +47,31 @@ function mediaLine(label, media) {
 
 async function summary({ sock, msg }) {
   const quoted = quotedInfo(msg);
-  const node = quoted && quoted.node;
+  let node = quoted && quoted.node;
   if (!node) return ['محتاج أرد على استيكر بصوت.'];
+
+  // بايتات الرسالة الأصلية: من الرد نفسه، أو من اللي حفظناه وقت الاستقبال
+  // (واتساب بيشيل الحقل ١٣٤ من الرد، فبنسيب نسخة بالـ id وقت الوصول)
+  let proto = null;
+  try {
+    const baileys = await import('haydraxbaileys');
+    proto = baileys.proto || null;
+    if (proto) sound.installHooks(proto);
+  } catch {
+    /* المكتبة مش موجودة — بنكمل باللي عندنا */
+  }
+  const ownRaw = node.__raw && node.__raw.length ? node.__raw : null;
+  const stanzaId = (quoted.info && quoted.info.stanzaId) || null;
+  const raw = ownRaw || sound.recallRaw(stanzaId) || null;
+  const fromStore = !!raw && !ownRaw;
+  if (raw && proto && raw.includes(Buffer.from([0xb2, 0x08]))) {
+    try {
+      const parsed = proto.Message.decode(raw);
+      if (parsed && parsed.audioStickerMessage) node = parsed;
+    } catch {
+      /* بنكمل باللي عندنا */
+    }
+  }
   if (!node.stickerMessage && !node.audioStickerMessage) return ['الرسالة اللي رديت عليها مش استيكر.'];
 
   const wrapped = !!node.audioStickerMessage;
@@ -61,6 +85,15 @@ async function summary({ sock, msg }) {
   const rawAudioField = ((sticker.__fields || []).find((f) => f.field === 26 && f.wire === 2)) || null;
   const lines = [];
   lines.push(`SDIAG — المسار: ${wrapped ? '134 > 1 > 26' : '26 (استيكر عادي)'}`);
+  if (raw) {
+    const hasTag = raw.includes(Buffer.from([0xb2, 0x08]));
+    const head = Buffer.from(raw).subarray(0, 16).toString('hex');
+    lines.push(
+      `  الخام: ${raw.length} بايت${fromStore ? ' (محفوظة)' : ''} · 134: ${hasTag ? 'موجود' : 'مش موجود'} · ${head}`
+    );
+  } else {
+    lines.push('  الخام: مش موجود (الرسالة وصلت قبل التحديث أو مش استيكر بصوت)');
+  }
 
   // هل الـ webp متحرك فعلاً؟
   let anim = 'مش قادر أنزّل الاستيكر';

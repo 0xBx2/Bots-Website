@@ -476,6 +476,17 @@ async function start() {
         if (type !== 'notify') return;
         for (const msg of messages) {
           if (!msg.message || !msg.key) continue;
+
+          // استيكر بصوت وصل؟ بنحفظ بايتاته برقم الرسالة — الردود بعد كده
+          // بتيجي بصورة الاستيكر بس من غير الصوت، و.sdiag و.resend بيلاقوها بالرقم ده
+          try {
+            if (soundSticker.rememberIncoming(msg)) {
+              const saved = soundSticker.recallRaw(msg.key.id);
+              console.log(`  استيكر بصوت وصل: ${msg.key.id} — اتحفظت ${saved ? saved.length : 0} بايت`);
+            }
+          } catch (err) {
+            console.log('  ⚠ مش قادر أحفظ بايتات استيكر بصوت:', err.message);
+          }
           const jid = msg.key.remoteJid;
           if (!jid) continue;
 

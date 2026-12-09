@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v8-resend';
+const VERSION = 'v9-raw';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -31,6 +31,8 @@ const SIDECAR_CHUNK = 64 * 1024;
  * للحقل ١٣٤ بدل stickerMessage. Symbol قابل للعد عشان يفضل مع أي نسخة ({...message}).
  */
 const SOUND_STICKER_BYTES = Symbol.for('haydra.sound-sticker.wrapper');
+/** tag الحقل ١٣٤ (134 << 3 | 2) */
+const SOUND_TAG = Buffer.from([0xb2, 0x08]);
 
 // ------------------------------------------------------------------ ffmpeg
 
@@ -424,6 +426,79 @@ function installHooks(proto) {
   return proto;
 }
 
+// ------------------------------------------------------------------ بايتات الواصلة
+
+/**
+ * واتساب لما حد يرد على استيكر بصوت، بيحط في الرد صورة الاستيكر بس من غير الصوت
+ * (الحقل ١٣٤ بيتشال). فبنحفظ بايتات كل استيكر بصوت بيوصل، مربوطة برقم الرسالة،
+ * و.sdiag و.resend بيدوروا عليها بالرقم ده لو الرد مفيهوش الصوت.
+ */
+const RAW_MAX = 100;
+const RAW_FILE = path.join(__dirname, '..', '..', 'data', 'sound-stickers.json');
+const rawStore = new Map(); // رقم الرسالة → بايتات
+let rawLoaded = false;
+
+function loadRawStore() {
+  if (rawLoaded) return;
+  rawLoaded = true;
+  try {
+    const saved = JSON.parse(fs.readFileSync(RAW_FILE, 'utf8'));
+    if (Array.isArray(saved)) {
+      for (const [id, b64] of saved) {
+        if (id && typeof b64 === 'string') rawStore.set(id, Buffer.from(b64, 'base64'));
+      }
+    }
+  } catch {
+    /* لسه مفيش ملف */
+  }
+}
+
+function saveRawStore() {
+  try {
+    fs.mkdirSync(path.dirname(RAW_FILE), { recursive: true });
+    const data = [...rawStore].map(([id, buf]) => [id, buf.toString('base64')]);
+    fs.writeFileSync(RAW_FILE, JSON.stringify(data));
+  } catch {
+    /* مش مشكلة — بيفضل في الذاكرة */
+  }
+}
+
+/** الأغلفة اللي ممكن الاستيكر ييجي جواها */
+const WRAPPERS = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage'];
+
+/** بايتات الرسالة الأصلية اللي الـ hook حفظها (وبيبص جوه الأغلفة كمان) */
+function rawOf(message) {
+  if (!message) return null;
+  if (message.__raw && message.__raw.length) return message.__raw;
+  for (const key of WRAPPERS) {
+    const inner = message[key] && message[key].message;
+    const found = rawOf(inner);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** بيتنادى على كل رسالة واصلة: لو دي استيكر بصوت بيحفظ بايتاتها بالـ id */
+function rememberIncoming(msg) {
+  loadRawStore();
+  const id = msg && msg.key && msg.key.id;
+  const raw = rawOf(msg && msg.message);
+  if (!id || !raw || !raw.length) return false;
+  if (!raw.includes(SOUND_TAG)) return false;
+  if (!scanField(raw, 134)) return false;
+  rawStore.delete(id);
+  rawStore.set(id, Buffer.from(raw));
+  while (rawStore.size > RAW_MAX) rawStore.delete(rawStore.keys().next().value);
+  saveRawStore();
+  return true;
+}
+
+/** بايتات استيكر بصوت وصل قبل كده، برقم الرسالة */
+function recallRaw(id) {
+  loadRawStore();
+  return (id && rawStore.get(id)) || null;
+}
+
 /** الـ hook راكب فعلاً على النسخة دي؟ */
 function hooksReady(proto) {
   return !!(proto && proto.Message && proto.Message.__haydraSoundSticker);
@@ -532,6 +607,9 @@ module.exports = {
   buildSoundSticker,
   prepareStickerAudio,
   createStreamingSidecar,
+  rememberIncoming,
+  recallRaw,
+  rawOf,
   SOUND_STICKER_BYTES,
   soundHash,
   scanField,
