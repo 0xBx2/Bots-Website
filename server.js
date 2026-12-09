@@ -150,6 +150,25 @@ process.on('unhandledRejection', (err) => {
   errlog.add('unhandledRejection', (err && err.message) || err);
 });
 
+// خطأ متزامن ما اتلقطش (جوّه حدث في البوت مثلًا) بيتسجل والبوت يكمّل بدل ما
+// يقفل على كل الأرقام. لو اتكرر كتير في دقيقة (حالة عالقة) بنقفل عشان البانل يعيد التشغيل.
+const crashTimes = [];
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err && err.stack ? err.stack : err);
+  try {
+    errlog.add('uncaughtException', (err && err.message) || err);
+  } catch {
+    /* سجل الأخطاء نفسه فشل */
+  }
+  const now = Date.now();
+  crashTimes.push(now);
+  while (crashTimes.length && now - crashTimes[0] > 60 * 1000) crashTimes.shift();
+  if (crashTimes.length >= 10) {
+    console.error('[uncaughtException] 10 أخطاء في دقيقة — بقفل عشان يتعاد التشغيل');
+    process.exit(1);
+  }
+});
+
 const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock, mockReason: () => manager.mockReason };
 
 app.use('/api', apiRouter(ctx));
