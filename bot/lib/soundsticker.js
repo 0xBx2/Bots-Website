@@ -253,7 +253,17 @@ function installHooks(proto) {
   if (!proto || !proto.Message || proto.Message.__haydraSoundSticker) return proto;
   const originalEncode = proto.Message.encode;
   const originalDecode = proto.Message.decode;
-  const Writer = originalEncode({}).constructor; // protobufjs Writer
+  // نسخة مكتبة بشكل تاني (أو proto ناقص): منلمسش أي حاجة خالص،
+  // عشان أي استيكر عادي يفضل شغال زي ما هو
+  if (typeof originalEncode !== 'function' || typeof originalDecode !== 'function') return proto;
+
+  let Writer;
+  try {
+    Writer = originalEncode({}).constructor; // protobufjs Writer
+  } catch {
+    return proto;
+  }
+  if (typeof Writer !== 'function') return proto;
 
   proto.Message.encode = function encode(message, writer) {
     const payload = message && message.__audioSticker134;
@@ -286,6 +296,11 @@ function installHooks(proto) {
   return proto;
 }
 
+/** الـ hook راكب فعلاً على النسخة دي؟ */
+function hooksReady(proto) {
+  return !!(proto && proto.Message && proto.Message.__haydraSoundSticker);
+}
+
 // ------------------------------------------------------------------ إرسال
 
 const quietLogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, child: () => quietLogger };
@@ -301,6 +316,9 @@ async function downloadMessage(sock, message) {
 /** استيكر + صوت → رسالة واحدة جاهزة للإرسال */
 async function buildSoundSticker(proto, { stickerMessage, audioMessage }) {
   installHooks(proto);
+  if (!hooksReady(proto)) {
+    throw new Error('نسخة المكتبة دي مش بتدعم استيكر الصوت — باقي الاستيكرات شغالة عادي.');
+  }
   const envelope = buildEnvelope(proto, { stickerMessage, audioMessage });
   return { stickerMessage, __audioSticker134: envelope };
 }
@@ -323,6 +341,7 @@ module.exports = {
   durationOf,
   downloadMessage,
   installHooks,
+  hooksReady,
   buildEnvelope,
   readEnvelope,
   buildSoundSticker,

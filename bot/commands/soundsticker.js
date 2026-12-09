@@ -113,7 +113,19 @@ module.exports = {
       if (!prepare || !proto) throw new Error('المكتبة مفيهاش prepareWAMessageMedia');
       sound.installHooks(proto);
 
-      const upload = sock.uploadMedia.bind(sock);
+      // النسخ المختلفة من المكتبة بتسمّي دالة الرفع باسم مختلف:
+      // الأقدم uploadMedia والأحدث waUploadToServer. لو مفيش ولا واحدة
+      // بنقولها بوضوح بدل ما نوقع بخطأ bind
+      const upload =
+        typeof sock.uploadMedia === 'function'
+          ? sock.uploadMedia.bind(sock)
+          : typeof sock.waUploadToServer === 'function'
+            ? sock.waUploadToServer
+            : null;
+      if (!upload) {
+        reply('نسخة المكتبة اللي على السيرفر مفيهاش دالة رفع الميديا، فاستيكر الصوت مش هيشتغل عليها. باقي الاستيكرات شغالة عادي.');
+        return;
+      }
       const stickerMedia = await prepare(
         { sticker: sticker.buffer },
         { upload, mediaTypeOverride: 'sticker', logger: quiet, options: { sock } }
