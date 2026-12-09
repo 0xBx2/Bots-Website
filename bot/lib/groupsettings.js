@@ -27,7 +27,6 @@ const DEFAULTS = {
   mute: false,
   warn: false,
   antitag: false,
-  antibot: false,
   tagnotadmin: false,
   banned: [],
   words: [],

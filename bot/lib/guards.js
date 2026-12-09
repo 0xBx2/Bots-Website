@@ -166,7 +166,7 @@ async function intercept({ sock, msg, fromSelf }) {
 
   const s = settings.get(jid);
   const anyGuard =
-    s.antilink || s.antidelete || s.anticontact || s.filter || s.mute || s.antitag || s.tagnotadmin || s.antibot || (s.banned && s.banned.length);
+    s.antilink || s.antidelete || s.anticontact || s.filter || s.mute || s.antitag || s.tagnotadmin || (s.banned && s.banned.length);
   if (!anyGuard) return { skip: false };
 
   const senderJid = bareJid((msg.key && (msg.key.participant || msg.key.participantAlt)) || '');
@@ -242,20 +242,6 @@ async function intercept({ sock, msg, fromSelf }) {
       }
     } else {
       await noticeNotAdmin(sock, jid, 'أمسح المنشن');
-    }
-    return { skip: true };
-  }
-
-  // بوتات: واتساب مش بيقول للحساب إن المرسل بوت، فبنمسح أي مرسل مش عضو في الجروب
-  // (بوت بيبعت بعد ما اتشال، أو من لينك دعوة). البوت المعروف بيتقفل بـ .ban
-  const senderIsMember = participants.some((p) => bareJid(p.id) === senderJid);
-  if (s.antibot && !exempt && !senderIsMember) {
-    if (botIsAdmin) {
-      try {
-        await removeMessage(sock, jid, msg.key);
-      } catch (err) {
-        console.log(`  (مش قادر أمسح رسالة بوت: ${err.message})`);
-      }
     }
     return { skip: true };
   }
