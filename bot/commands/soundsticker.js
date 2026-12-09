@@ -127,7 +127,7 @@ module.exports = {
         extra: { ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
       });
 
-      const content = await sound.buildSoundSticker(proto, { stickerMessage, audioMessage });
+      const built = await sound.buildSoundSticker(proto, { stickerMessage, audioMessage });
 
       // sendMessage بتمشي على generateWAMessageContent اللي بتصنّف الرسالة من
       // مفاتيحها، وأي شكل مش عارفه بترمي "Invalid media type". فبنبعت من
@@ -139,7 +139,12 @@ module.exports = {
       }
       const messageId =
         typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user && sock.user.id) : undefined;
-      await sock.relayMessage(jid, content, { messageId });
+      try {
+        // استيكر عادي في الشكل — الحقل ١٣٤ بيتحط وقت التشفير جوه المكتبة
+        await sock.relayMessage(jid, built.message, { messageId });
+      } finally {
+        if (typeof built.release === 'function') built.release();
+      }
       reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊`);
     } catch (err) {
       reply(`مش قادر أبعت الاستيكر: ${String(err.message || '').slice(0, 120)}`);

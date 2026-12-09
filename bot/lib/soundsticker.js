@@ -17,7 +17,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v2-relay';
+const VERSION = 'v3-swap';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -248,6 +248,51 @@ function readEnvelope(proto, payload) {
 }
 
 /**
+ * الرسالة اللي فيها الحقل ١٣٤ بتتحضّر هنا وبس، ومربوطة ببصمة ملف الاستيكر.
+ *
+ * ليه؟ لأن relayMessage (وأي حاجة في المكتبة) بتقرا شكل الرسالة اللي بتبعتها
+ * قبل التشفير: لو شافت الشكل الغريب بتاع ١٣٤ ممكن تطلع stanza غلط والموبايل
+ * يقول "Couldn't download sticker". فبنبعتلها استيكر عادي زي أي استيكر،
+ * والحقل ١٣٤ بيتحط وقت التشفير بس — على نسخة، والكائن الأصلي مايتلمسش.
+ */
+const pending = new Map(); // بصمة الاستيكر → { envelope, at }
+const PENDING_TTL = 5 * 60 * 1000;
+const PENDING_MAX = 20;
+
+function prunePending() {
+  const now = Date.now();
+  for (const [key, item] of pending) {
+    if (now - item.at > PENDING_TTL) pending.delete(key);
+  }
+  while (pending.size > PENDING_MAX) pending.delete(pending.keys().next().value);
+}
+
+function stickerKey(stickerMessage) {
+  const sha = stickerMessage && stickerMessage.fileSha256;
+  if (!sha) return null;
+  return Buffer.from(sha).toString('hex');
+}
+
+/** بيسجّل الحقل ١٣٤ للاستيكر ده ويرجّع دالة تشيله بعد الإرسال */
+function registerEnvelope(stickerMessage, envelope) {
+  const key = stickerKey(stickerMessage);
+  if (!key) return () => {};
+  prunePending();
+  pending.set(key, { envelope, at: Date.now() });
+  return () => {
+    pending.delete(key);
+  };
+}
+
+/** الحقل ١٣٤ الجاهز للاستيكر ده، لو اتسجل */
+function envelopeFor(message) {
+  const key = stickerKey(message && message.stickerMessage);
+  if (!key) return null;
+  const found = pending.get(key);
+  return found ? found.envelope : null;
+}
+
+/**
  * hook في الذاكرة على proto.Message:
  * — encode: أي رسالة فيها __audioSticker134 بتتحول للحقل ١٣٤ بدل stickerMessage
  * — decode: الحقل ١٣٤ بيترجع audioStickerMessage بدل ما يضيع
@@ -269,7 +314,8 @@ function installHooks(proto) {
   if (typeof Writer !== 'function') return proto;
 
   proto.Message.encode = function encode(message, writer) {
-    const payload = message && message.__audioSticker134;
+    // إما حقل صريح على الكائن، أو استيكر مسجّل في الجدول (الطريق العادي)
+    const payload = (message && message.__audioSticker134) || envelopeFor(message);
     if (!payload) return originalEncode.call(this, message, writer);
     const clean = { ...message };
     delete clean.__audioSticker134;
@@ -383,7 +429,9 @@ async function buildSoundSticker(proto, { stickerMessage, audioMessage }) {
     throw new Error('نسخة المكتبة دي مش بتدعم استيكر الصوت — باقي الاستيكرات شغالة عادي.');
   }
   const envelope = buildEnvelope(proto, { stickerMessage, audioMessage });
-  return { stickerMessage, __audioSticker134: envelope };
+  const release = registerEnvelope(stickerMessage, envelope);
+  // الرسالة اللي بتروح للمكتبة استيكر عادي ١٠٠٪ — الحقل ١٣٤ بيتحط وقت التشفير
+  return { message: { stickerMessage }, release };
 }
 
 /** بصمة الصوت اللي واتساب بيتأكد بيها إن الصوت بتاع الاستيكر */
