@@ -67,8 +67,8 @@ function findEngine() {
 }
 
 /** تنزيل الأداة مرة واحدة (41 ميجا) — بيرجع المسار أو null. */
-function installEngine(onTick) {
-  const dest = enginePath();
+function installEngine(onTick, target) {
+  const dest = target || enginePath();
   const tmp = dest + '.part';
   return new Promise((resolve) => {
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -96,6 +96,12 @@ function installEngine(onTick) {
               try {
                 fs.chmodSync(tmp, 0o755);
                 fs.renameSync(tmp, dest);
+                // الملف لازم يشتغل فعلًا (--version) قبل ما نعتمده
+                const check = spawnSync(dest, ['--version'], { timeout: 15000, stdio: 'ignore' });
+                if (!check || check.status !== 0) {
+                  try { fs.unlinkSync(dest); } catch { /* مش موجود */ }
+                  return finish(null);
+                }
                 return finish(dest);
               } catch {
                 return finish(null);
@@ -115,6 +121,51 @@ function installEngine(onTick) {
     get(ENGINE_URL, 0);
   });
 }
+
+/**
+ * تحديث الأداة اللي في data/bin: بينزّل النسخة الجديدة جنب القديمة، يتأكد إنها
+ * بتشتغل، يبدّل، ويتأكد تاني — ولو أي خطوة فشلت بيرجّع القديمة زي ما كانت.
+ * الأدوات اللي من YTDLP_PATH أو bin/ أو النظام مش بنلمسها.
+ */
+async function updateEngine() {
+  const dest = enginePath();
+  if (!usable(dest)) return { ok: false, reason: 'no-managed-binary' };
+  const fresh = dest + '.new';
+  const backup = dest + '.bak';
+  try { fs.unlinkSync(fresh); } catch { /* مش موجود */ }
+  const got = await installEngine(null, fresh);
+  if (!got) return { ok: false, reason: 'download-or-check-failed' };
+  try {
+    try { fs.unlinkSync(backup); } catch { /* مش موجود */ }
+    fs.renameSync(dest, backup);
+    fs.renameSync(fresh, dest);
+    const check = spawnSync(dest, ['--version'], { timeout: 15000, stdio: 'ignore' });
+    if (!check || check.status !== 0) throw new Error('النسخة الجديدة ما اشتغلتش');
+    console.log('  [play] yt-dlp اتحدّث');
+    return { ok: true };
+  } catch (err) {
+    console.error('  [play] تحديث yt-dlp فشل — رجّعت القديمة:', err.message);
+    try { fs.unlinkSync(dest); } catch { /* مش موجود */ }
+    try { fs.renameSync(backup, dest); } catch { /* مفيش نسخة قديمة */ }
+    try { fs.unlinkSync(fresh); } catch { /* مش موجود */ }
+    return { ok: false, reason: 'swap-failed' };
+  }
+}
+
+// تحديث بعد التشغيل بنص دقيقة وبعدها كل أسبوع (YTDLP_AUTOUPDATE=0 بيقفله)
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+if (process.env.YTDLP_AUTOUPDATE !== '0') {
+  const first = setTimeout(() => { updateEngine().catch(() => null); }, 30 * 1000);
+  const weekly = setInterval(() => { updateEngine().catch(() => null); }, WEEK);
+  first.unref?.();
+  weekly.unref?.();
+}
+
+// لما يوتيوب يحجب السيرفر: «Sign in to confirm you're not a bot» / 429 / 403
+const BLOCKED_RE = /sign in|not a bot|confirm you.?re not|429|too many requests|http error 403|captcha/i;
+// عملاء يوتيوب البديلة بنجرّبها بالترتيب لو المحاولة الأولى فشلت
+const ALT_CLIENTS = ['ios', 'tv', 'web_safari'];
+const clientArgs = (client) => (client ? ['--extractor-args', `youtube:player_client=${client}`] : []);
 
 function run(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes = 0 } = {}) {
   return new Promise((resolve) => {
@@ -171,9 +222,10 @@ function isUrl(text) {
 }
 
 /** اسم الأغنية والفنان والبوستر — من غير تنزيل. */
-async function probe(bin, target) {
+async function probe(bin, target, client, info = {}) {
   const res = await run(bin, [
     ...COMMON_ARGS,
+    ...clientArgs(client),
     '-s',
     '-f',
     'bestaudio[ext=m4a]/bestaudio/best',
@@ -185,12 +237,14 @@ async function probe(bin, target) {
   const line = text.split('\n').filter((l) => l.trim().startsWith('{')).pop();
   if (!line) {
     // السبب الحقيقي في اللوج بس — الرد للمستخدم ما اتغيّرش
-    console.error(`  [play] البحث فشل (${target.slice(0, 60)}) ok=${res.ok} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
+    info.stderr = String(res.stderr || '');
+    console.error(`  [play] البحث فشل (${target.slice(0, 60)}) client=${client || 'default'} ok=${res.ok} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
     return null;
   }
   try {
     const meta = JSON.parse(line);
     if (!meta || !meta.webpage_url) return null;
+    meta._client = client || '';
     return meta;
   } catch {
     return null;
@@ -333,6 +387,7 @@ module.exports = {
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
   quota: 'downloads',
   buildCard,
+  updateEngine,
   async run({ sock, msg, args, reply }) {
     const query = String(args.join(' ') || '').trim();
     if (!query) {
@@ -364,12 +419,25 @@ module.exports = {
       // لينك زي ما هو، أو بحث على يوتيوب بس
       const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`];
       let meta = null;
+      let blocked = false;
       for (const target of targets) {
-        meta = await probe(bin, target);
-        if (meta) break;
+        const info = {};
+        meta = await probe(bin, target, '', info);
+        // فشل أو بحث فاضي: نجرّب عملاء يوتيوب البديلة قبل ما نستسلم
+        for (const client of meta ? [] : ALT_CLIENTS) {
+          if (BLOCKED_RE.test(info.stderr || '')) blocked = true;
+          meta = await probe(bin, target, client, info);
+          if (meta) break;
+        }
+        if (!meta && BLOCKED_RE.test(info.stderr || '')) blocked = true;
+        if (meta) { blocked = false; break; }
       }
       if (!meta) {
-        reply('مش لاقي الأغنية دي. جرّب تكتب الاسم بشكل أوضح أو ابعت لينك.');
+        reply(
+          blocked
+            ? 'يوتيوب حاجب السيرفر دلوقتي. جرّب كمان شوية.'
+            : 'مش لاقي الأغنية دي. جرّب تكتب الاسم بشكل أوضح أو ابعت لينك.'
+        );
         return;
       }
 
@@ -384,13 +452,17 @@ module.exports = {
 
       const audio = await run(
         bin,
-        [...COMMON_ARGS, '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', '-', meta.webpage_url],
+        [...COMMON_ARGS, ...clientArgs(meta._client), '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', '-', meta.webpage_url],
         { timeout: DOWNLOAD_TIMEOUT, collect: true, maxBytes: MAX_AUDIO }
       );
 
       if (!audio.stdout.length) {
         console.error(`  [play] التنزيل فشل ok=${audio.ok} bytes=0 stderr=${String(audio.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
-        reply('الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.');
+        reply(
+          BLOCKED_RE.test(String(audio.stderr || ''))
+            ? 'يوتيوب حاجب السيرفر دلوقتي. جرّب كمان شوية.'
+            : 'الأغنية موجودة بس التنزيل فشل. جرّب تاني أو جرّب لينك تاني.'
+        );
         return;
       }
       if (audio.tooBig || audio.stdout.length >= MAX_AUDIO) {
