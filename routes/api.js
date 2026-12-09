@@ -7,7 +7,7 @@ const auth = require('../lib/auth');
 const plans = require('../lib/plans');
 const ratelimit = require('../lib/ratelimit');
 const mailer = require('../lib/mailer');
-const { normalizePhone, isValidPhone } = require('../lib/whatsapp');
+const { normalizePhone, isValidPhone, CODE_TTL_MS } = require('../lib/whatsapp');
 const sessionStatus = require('../lib/session-status');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -236,7 +236,7 @@ module.exports = function apiRouter(ctx) {
     const already = db.sessions
       .listForUser(user.id)
       .find((row) => row.phone === phone && row.status !== 'removed');
-    if (already && already.status !== 'pending') {
+    if (already && already.status === 'linked') {
       return fail(
         res,
         409,
@@ -245,7 +245,9 @@ module.exports = function apiRouter(ctx) {
       );
     }
     if (already) {
-      // كود قديم لسه معلّق لنفس الرقم: نقفل اتصاله ونشيله عشان «كود جديد» يشتغل
+      // جلسة لسه ما اتربطتش (كود انتهى أو الاتصال اتقفل): نقفل اتصالها ونشيلها
+      // عشان «كود جديد» يشتغل. قبل كده كانت بترد 409 على كود ميت، فالزرار
+      // ما كانش بيعمل حاجة والمستخدم بيكتب نفس الكود القديم تاني.
       await manager.stop(already.id);
       manager.removeFiles(already.id);
       db.sessions.remove(already.id);
@@ -290,13 +292,15 @@ module.exports = function apiRouter(ctx) {
         id,
         code: result.code,
         expiresAt: result.expiresAt,
+        ttlMs: CODE_TTL_MS,
         mock: !!result.mock,
         label,
         phone,
       });
     } catch (err) {
       db.sessions.setStatus(id, 'disconnected', err.message);
-      // محاولة فاشلة مش المفروض تاخد مكان في حد الخطة
+      // محاولة فاشلة مش المفروض تاخد مكان في حد الخطة، وملفاتها ما تفضلش على الديسك
+      manager.removeFiles(id);
       db.sessions.remove(id);
       db.audit.add({ userId: user.id, action: 'pair_failed', meta: err.message, ip: req.ip });
       return fail(res, 502, 'تعذّر طلب كود الاقتران: ' + err.message, 'whatsapp');

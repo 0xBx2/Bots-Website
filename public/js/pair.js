@@ -33,6 +33,7 @@ if (form) {
   let current = null;
   let tick = null;
   let poll = null;
+  let busy = false;
 
   function setStep(n) {
     if (!stepper) return;
@@ -109,6 +110,7 @@ if (form) {
   }
 
   async function requestCode() {
+    if (busy) return;
     const digits = String(phoneInput.value || '').replace(/\D/g, '').replace(/^0+/, '');
     errorEl.hidden = true;
 
@@ -119,8 +121,16 @@ if (form) {
       return;
     }
 
+    busy = true;
     submit.disabled = true;
     submit.textContent = 'جاري الطلب…';
+    const againBtn = document.getElementById('pair-again');
+    if (againBtn) againBtn.disabled = true;
+    const inCodeStep = codeStep && !codeStep.hidden;
+    if (inCodeStep) {
+      statusEl.classList.remove('is-expired');
+      statusEl.textContent = 'بنعمل كود جديد…';
+    }
 
     try {
       const res = await api('/api/sessions/pair', {
@@ -143,15 +153,26 @@ if (form) {
       summary.innerHTML = `الجلسة: ${esc(res.label)} — <span dir="ltr" class="mono">+${esc(res.phone)}</span>`;
       statusEl.classList.remove('is-expired');
       statusEl.textContent = 'افتح واتساب: الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف.';
-      startCountdown(res.expiresAt, 2 * 60 * 1000);
+      startCountdown(res.expiresAt, res.ttlMs || 2 * 60 * 1000);
       startPolling(res.id);
       toast(res.mock ? 'كود تجريبي — المكتبة غير متصلة' : 'تم إنشاء كود الاقتران');
     } catch (err) {
-      errorEl.textContent = err.message;
-      errorEl.hidden = false;
+      // لو إحنا في خطوة الكود، رسالة الخطأ لازم تظهر هنا: #pair-error جوه
+      // الفورم المخفي، فكان الفشل بيبان كأن الزرار مش شغال.
+      if (codeStep && !codeStep.hidden) {
+        statusEl.textContent = err.message;
+        statusEl.classList.add('is-expired');
+        if (waitEl) waitEl.hidden = true;
+        toast(err.message);
+      } else {
+        errorEl.textContent = err.message;
+        errorEl.hidden = false;
+      }
     } finally {
+      busy = false;
       submit.disabled = false;
       submit.textContent = 'اطلب الكود';
+      if (againBtn) againBtn.disabled = false;
     }
   }
 
@@ -161,7 +182,8 @@ if (form) {
   });
 
   document.getElementById('pair-again')?.addEventListener('click', () => {
-    stopTimers();
+    // مش بنوقف المؤقتات هنا: لو الطلب فشل، الكود القديم ممكن يكون لسه شغال
+    // ولسه عايزين نعرف لو الربط حصل. requestCode بيعيد تشغيل الاتنين لو نجح.
     requestCode();
   });
 

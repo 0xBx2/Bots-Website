@@ -123,7 +123,7 @@ function home({ user }) {
       <article class="step">
         <span class="step-num mono">03</span>
         <h3>أدخله من واتساب</h3>
-        <p>الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف. الكود صالح دقيقتين تقريبًا، وبعدها الجلسة تظهر متصلة.</p>
+        <p>الإعدادات ← الأجهزة المرتبطة ← ربط برقم الهاتف. الكود صالح دقيقتين ونص، وبعدها الجلسة تظهر متصلة.</p>
       </article>
     </div>
   </div>
@@ -258,7 +258,7 @@ function plans({ user }) {
       </details>
       <details>
         <summary>الكود مش بيتقبل، أعمل إيه؟</summary>
-        <p>الكود بيبقى صالح دقيقتين تقريبًا. اطلب كود جديد من صفحة الربط، وتأكد إن الرقم مكتوب بالصيغة الدولية من غير علامة + ولا مسافات.</p>
+        <p>الكود بيبقى صالح دقيقتين ونص. اطلب كود جديد من صفحة الربط، وتأكد إن الرقم مكتوب بالصيغة الدولية من غير علامة + ولا مسافات.</p>
       </details>
       <details>
         <summary>هل المنصة بتخزن رسائلي؟</summary>
@@ -420,7 +420,7 @@ function pair({ user, mock, usage }) {
 
       <div class="side-note">
         <span class="side-note-label mono">ملاحظة</span>
-        <p>الكود صالح دقيقتين تقريبًا، وبيتحدّث تلقائيًا لما الجلسة تتصل.</p>
+        <p>الكود صالح دقيقتين ونص، وبيتحدّث تلقائيًا لما الجلسة تتصل.</p>
       </div>
 
       ${mock ? '<div class="side-note side-note--warn"><span class="side-note-label mono">وضع تجريبي</span><p>مكتبة واتساب غير متصلة على هذا السيرفر، فالأكواد هنا وهمية للعرض فقط.</p></div>' : ''}
@@ -460,7 +460,7 @@ function seenLabel(session, liveRow) {
   if (session.status === 'linked') {
     return liveRow && liveRow.at ? `آخر نبضة ${clockOf(liveRow.at)}` : 'من غير نبضة';
   }
-  if (session.status === 'pending') return 'الكود صالح دقيقتين';
+  if (session.status === 'pending') return 'الكود صالح دقيقتين ونص';
   return new Date(session.created_at).toISOString().slice(0, 10);
 }
 
