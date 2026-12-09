@@ -25,7 +25,7 @@ if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED !== '1') {
   let user = users.byEmail(email);
   if (!user) {
     user = users.create({
-      name: 'حمزة',
+      name: 'حَيدرة',
       email,
       passwordHash: await hashPassword('demo12345'),
       verifyToken: null,

@@ -22,11 +22,11 @@ module.exports = {
   category: 'أدوات',
   description: 'يحوّل صورة لاستيكر باسم الباكدج اللي تختاره',
   detail:
-    'رد على صورة واكتب .sticker. لو عايز اسم تاني للباكدج اكتبه بعده: .sticker باكدج حمزة | 0xBx2 — ' +
+    'رد على صورة واكتب .sticker. لو عايز اسم تاني للباكدج اكتبه بعده: .sticker باكدج حَيدرة | 0xBx2 — ' +
     'من غير اسم بيفضل Haydra. التحويل بيحصل على السيرفر بمكتبة sharp، ومفيش أي خدمة خارجية. ' +
     'الفيديو لاستيكر محتاج ffmpeg ومش مدعوم دلوقتي.',
   usage: '.sticker (رد على صورة) [الباكدج | المؤلف]',
-  examples: ['.sticker', '.sticker باكدج حمزة | 0xBx2'],
+  examples: ['.sticker', '.sticker باكدج حَيدرة | 0xBx2'],
   async run({ sock, msg, args, reply }) {
     const quoted = quotedInfo(msg);
     const media = mediaOf(quoted);
