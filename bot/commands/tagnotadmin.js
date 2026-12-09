@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, botJid, isAdmin } = require('../lib/group');
+const { groupGuard, isBotAdmin } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 module.exports = {
@@ -29,7 +29,7 @@ module.exports = {
       return;
     }
     settings.patch(g.jid, { tagnotadmin: action === 'on' });
-    const botAdmin = isAdmin(g.participants, botJid(sock));
+    const botAdmin = isBotAdmin(g.participants, sock);
     reply(
       action === 'on'
         ? `فتحت: المنشن للأدمن بس.${botAdmin ? '' : ' بس أنا مش أدمن هنا — لازم ترفعني عشان أقدر أمسح.'}`

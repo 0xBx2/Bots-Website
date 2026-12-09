@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, botJid, isAdmin } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 const guards = require('../lib/guards');
 
@@ -19,7 +19,7 @@ module.exports = {
 
     const sub = String(args[0] || '').toLowerCase();
     const now = settings.get(g.jid);
-    const botAdmin = isAdmin(g.participants, botJid(sock));
+    const botAdmin = isBotAdmin(g.participants, sock);
     const warned = Object.entries(now.warns || {}).filter(([, count]) => Number(count) > 0);
 
     if (!sub) {

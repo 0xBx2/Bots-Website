@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, botJid, isAdmin } = require('../lib/group');
+const { groupGuard, isBotAdmin } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 function onOff(value) {
@@ -20,7 +20,7 @@ module.exports = {
     if (!g) return;
 
     const s = settings.get(g.jid);
-    const botAdmin = isAdmin(g.participants, botJid(sock));
+    const botAdmin = isBotAdmin(g.participants, sock);
 
     reply(
       [

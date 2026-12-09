@@ -14,7 +14,7 @@
  * لو البوت مش أدمن مش بيقدر يمسح — بيسجّل في اللوج وبيكلّم الجروب مرة كل نص ساعة.
  */
 
-const { bareJid, userOf, botJid, isAdmin } = require('./group');
+const { bareJid, userOf, isAdmin, isBotAdmin, senderJids } = require('./group');
 const settings = require('./groupsettings');
 
 // لينك واتساب أو أي رابط
@@ -170,6 +170,8 @@ async function intercept({ sock, msg, fromSelf }) {
   if (!anyGuard) return { skip: false };
 
   const senderJid = bareJid((msg.key && (msg.key.participant || msg.key.participantAlt)) || '');
+  // في الجروبات المرسلة بالـ LID: participant = LID وparticipantAlt = الرقم
+  const senderForms = senderJids(msg);
 
   // صاحب الرقم: أوامره بتشتغل عادي مهما كانت الإعدادات
   if (fromSelf) {
@@ -196,11 +198,11 @@ async function intercept({ sock, msg, fromSelf }) {
   try {
     const meta = await groupMeta(sock, jid);
     participants = (meta && meta.participants) || [];
-    botIsAdmin = isAdmin(participants, botJid(sock));
+    botIsAdmin = isBotAdmin(participants, sock);
   } catch (err) {
     console.log(`  (مش قادر أجيب أعضاء الجروب: ${err.message})`);
   }
-  const senderIsAdmin = isAdmin(participants, senderJid);
+  const senderIsAdmin = isAdmin(participants, senderForms.length ? senderForms : senderJid);
 
   // الأدمن مستثنى من المنع (إلا الطرد والتحذير مش بيتأثرو)
   const exempt = senderIsAdmin;

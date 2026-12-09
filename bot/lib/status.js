@@ -15,6 +15,8 @@
 const fs = require('fs');
 const path = require('path');
 
+const { accountJids } = require('./group');
+
 /** مجلد data اللي فيه قاعدة البيانات — بيفضل بعد أي رفع جديد للملفات. */
 function dataDir() {
   const dbFile = process.env.DB_FILE || path.join(__dirname, '..', '..', 'data', 'haydra.db');
@@ -157,10 +159,9 @@ function mediaOf(message) {
 
 /** رقم صاحب الرقم (الجلسة) كـ jid عادي — شات «رسالة لنفسك» */
 function ownerJid(sock) {
-  const raw = String((sock && sock.user && sock.user.id) || '');
-  if (!raw) return '';
-  const user = raw.split(':')[0];
-  return user.includes('@') ? user : `${user}@s.whatsapp.net`;
+  // المكتبة مش بتحط user على السوكيت — الاعتماد هو المصدر (id = الرقم، lid = LID)
+  const forms = accountJids(sock);
+  return forms.find((jid) => jid.endsWith('@s.whatsapp.net')) || forms[0] || '';
 }
 
 /** اللي نشر الحالة */
@@ -223,7 +224,7 @@ async function react(sock, key, text) {
     participant: key.participant || undefined,
     fromMe: false,
   };
-  const jids = [key.participant, sock && sock.user && sock.user.id].filter(Boolean);
+  const jids = [key.participant, ...accountJids(sock)].filter(Boolean);
   await sock.sendMessage(
     'status@broadcast',
     { react: { text, key: target } },

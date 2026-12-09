@@ -17,27 +17,69 @@ function userOf(jid) {
   return bareJid(jid).split('@')[0] || '';
 }
 
-/** jid البوت نفسه من بيانات الاعتماد */
-function botJid(sock) {
+/**
+ * كل أشكال نفس الحساب: الرقم (PN) والـ LID.
+ *
+ * واتساب بقى بيبعت جروبات كتير بالـ LID: العضو بيظهر 2659...@lid، والرسالة
+ * بتوصل participant = LID وparticipantAlt = الرقم. المكتبة بتحط الاتنين في
+ * creds.me (id = الرقم، lid = الـ LID)، فالمقارنة لازم تبقى على الاتنين —
+ * وإلا كل فحص أدمن بيفشل في جروبات الـ LID.
+ */
+function accountJids(sock, creds) {
   const me =
-    (sock && sock.authState && sock.authState.creds && sock.authState.creds.me) || (sock && sock.user) || {};
-  return bareJid(me.id || me.lid || '');
+    (creds && creds.me) ||
+    (sock && sock.authState && sock.authState.creds && sock.authState.creds.me) ||
+    (sock && sock.user) ||
+    {};
+  const forms = new Set();
+  for (const value of [me.id, me.lid, sock && sock.user && sock.user.id, sock && sock.user && sock.user.lid]) {
+    const bare = bareJid(value);
+    if (bare) forms.add(bare);
+  }
+  return [...forms];
 }
 
-/** العضو بأي شكل من الأشكال (id أو phoneNumber أو jid) */
-function findParticipant(participants, jid) {
-  const user = userOf(jid);
-  if (!user) return null;
+/** أشكال اللي بعت الرسالة: participant (ممكن LID) وparticipantAlt (ممكن الرقم) */
+function senderJids(msg) {
+  const key = (msg && msg.key) || {};
+  const forms = new Set();
+  for (const value of [key.participant, key.participantAlt, key.participantPn, key.participantLid, key.remoteJidAlt]) {
+    const bare = bareJid(value);
+    if (bare && !bare.endsWith('@g.us')) forms.add(bare);
+  }
+  return [...forms];
+}
+
+/** jid البوت نفسه من بيانات الاعتماد (الرقم لو موجود) */
+function botJid(sock, creds) {
+  const forms = accountJids(sock, creds);
+  return forms.find((jid) => jid.endsWith('@s.whatsapp.net')) || forms[0] || '';
+}
+
+/** العضو بأي شكل من الأشكال (id أو lid أو phoneNumber أو jid) — بيقبل jid واحد أو أكتر */
+function findParticipant(participants, jids) {
+  const wanted = new Set((Array.isArray(jids) ? jids : [jids]).map(bareJid).filter(Boolean));
+  if (!wanted.size || !Array.isArray(participants)) return null;
   return (
-    participants.find((p) => userOf(p.id) === user || userOf(p.phoneNumber) === user || userOf(p.jid) === user) ||
-    null
+    participants.find((p) => {
+      if (!p) return false;
+      return [p.id, p.lid, p.phoneNumber, p.jid, p.participantAlt].some((form) => {
+        const bare = bareJid(form);
+        return !!bare && wanted.has(bare);
+      });
+    }) || null
   );
 }
 
-/** أدمن أو مشرف عام؟ */
-function isAdmin(participants, jid) {
-  const member = findParticipant(participants, jid);
+/** أدمن أو مشرف عام؟ بيقبل jid واحد أو قايمة أشكال */
+function isAdmin(participants, jids) {
+  const member = findParticipant(participants, jids);
   return !!member && (member.admin === 'admin' || member.admin === 'superadmin');
+}
+
+/** البوت نفسه أدمن هنا؟ بالرقم وبالـ LID */
+function isBotAdmin(participants, sock, creds) {
+  return isAdmin(participants, accountJids(sock, creds));
 }
 
 /** الطرف المقصود: منشن، وبعده الرد، وبعده رقم مكتوب */
@@ -69,15 +111,27 @@ async function groupGuard({ sock, msg, reply, fromSelf, needBotAdmin = true }) {
   }
   const participants = (meta && meta.participants) || [];
   const sender = (msg.key && (msg.key.participant || msg.key.participantAlt)) || '';
-  if (!fromSelf && !isAdmin(participants, sender)) {
+  const senders = senderJids(msg);
+  if (!fromSelf && !isAdmin(participants, senders.length ? senders : sender)) {
     await reply('الأمر ده للأدمن بس.');
     return null;
   }
-  if (needBotAdmin && !isAdmin(participants, botJid(sock))) {
+  if (needBotAdmin && !isBotAdmin(participants, sock)) {
     await reply('لازم أكون أدمن في الجروب عشان أعمل كده.');
     return null;
   }
-  return { jid, meta, participants, sender };
+  return { jid, meta, participants, sender, senders };
 }
 
-module.exports = { bareJid, userOf, botJid, findParticipant, isAdmin, targetOf, groupGuard };
+module.exports = {
+  bareJid,
+  userOf,
+  botJid,
+  accountJids,
+  senderJids,
+  findParticipant,
+  isAdmin,
+  isBotAdmin,
+  targetOf,
+  groupGuard,
+};

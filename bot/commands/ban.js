@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, botJid, isAdmin } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 module.exports = {
@@ -18,7 +18,7 @@ module.exports = {
     if (!g) return;
 
     const sub = String(args[0] || '').toLowerCase();
-    const botAdmin = isAdmin(g.participants, botJid(sock));
+    const botAdmin = isBotAdmin(g.participants, sock);
 
     if (sub === 'list' || sub === 'banlist') {
       const list = settings.get(g.jid).banned;

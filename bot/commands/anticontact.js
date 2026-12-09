@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, botJid, isAdmin } = require('../lib/group');
+const { groupGuard, isBotAdmin } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 module.exports = {
@@ -35,7 +35,7 @@ module.exports = {
       reply('قفلت منع جهات الاتصال في الجروب ده.');
       return;
     }
-    const botAdmin = isAdmin(g.participants, botJid(sock));
+    const botAdmin = isBotAdmin(g.participants, sock);
     reply(
       botAdmin
         ? 'فتحت منع جهات الاتصال — أي كارت اتصال جديد هيتشال.'
