@@ -11,22 +11,20 @@ const ICONS = {
   layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3.5l8 4.2-8 4.2-8-4.2 8-4.2z"/><path d="M4 12.4l8 4.2 8-4.2"/><path d="M4 16.8l8 4.2 8-4.2"/></svg>',
 };
 
-function planCard(plan, { compact = false, user = null, interested = false } = {}) {
+// الرسالة اللي بتتكتب جاهزة في واتساب لما يضغط زرار الخطة المدفوعة
+const PLAN_WA_MSG = 'عايز أشترك في الخطة المدفوعة';
+
+function planCard(plan, { compact = false, user = null, wa = '' } = {}) {
   const isPaid = plan.id !== 'free';
   const price = plan.price === null ? '<span class="price-soon">يُعلن قريبًا</span>' : `${plan.price}<span class="cur">${plan.currency}</span>`;
+  // لينك واتساب برقم صاحب المنصة والرسالة متشفّرة — مفيش أي طلب للسيرفر
+  const waLink = `https://wa.me/${wa}?text=${encodeURIComponent(PLAN_WA_MSG)}`;
 
   // الزرار بيفرق لو إنت داخل: مفيش تسجيل تاني ولا رجوع لصفحة الدخول
   const cta = compact
     ? `<a class="btn ${isPaid ? 'btn-ghost' : 'btn-primary'} btn-block" href="/plans">${isPaid ? 'تفاصيل الخطة' : 'ابدأ الآن'}</a>`
     : isPaid
-      ? user
-        ? interested
-          ? `<button class="btn btn-ghost btn-block" type="button" disabled>مسجّل اهتمامك ✓</button>`
-          : `<form method="post" action="/plans/interest" class="plan-interest">
-              <input type="hidden" name="plan" value="${plan.id}">
-              <button class="btn btn-ghost btn-block" type="submit">سجّل اهتمامك</button>
-            </form>`
-        : `<a class="btn btn-ghost btn-block" href="/signup">سجّل اهتمامك</a>`
+      ? `<a class="btn btn-ghost btn-block" href="${waLink}" target="_blank" rel="noopener">اشترك على واتساب</a>`
       : user
         ? `<a class="btn btn-primary btn-block" href="/pair">اربط رقمك</a>`
         : `<a class="btn btn-primary btn-block" href="/signup">ابدأ مجانًا</a>`;
@@ -239,7 +237,7 @@ function payBox(pay) {
   </div>`;
 }
 
-function plans({ user, pay, interest = {}, notice = '' }) {
+function plans({ user, pay }) {
   const rows = [
     ['عدد الأرقام', 'رقم واحد', 'غير محدود'],
     ['كود اقتران من المتصفح', 'متاح', 'متاح'],
@@ -259,18 +257,9 @@ function plans({ user, pay, interest = {}, notice = '' }) {
 </section>
 
 <section class="section section--tight">
-  <div class="wrap">
-    ${
-      notice === 'ok'
-        ? '<p class="plan-note plan-note--ok">سجلنا اهتمامك بالخطة غير المحدودة. هنكلّمك على بريد حسابك أول ما تتفعّل — مش محتاج تعمل أي حاجة تانية.</p>'
-        : notice === 'already'
-          ? '<p class="plan-note">إنت مسجّل اهتمامك بالخطة غير المحدودة بالفعل. مش محتاج تسجّله تاني.</p>'
-          : ''
-    }
-  </div>
   <div class="wrap plan-grid">
     ${planCard(PLANS.free, { user })}
-    ${planCard(PLANS.unlimited, { user, interested: !!interest.unlimited })}
+    ${planCard(PLANS.unlimited, { user, wa: (pay && pay.whatsapp) || '201203682703' })}
   </div>
   ${payBox(pay)}
 </section>
