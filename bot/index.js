@@ -44,6 +44,26 @@ const quietLogger = {
   child: () => quietLogger,
 };
 
+/**
+ * بصمة الكود اللي شغال دلوقتي: نسخة كود استيكر الصوت وحجم الملف وتاريخ آخر تعديل.
+ * عشان أي حد يشوف اللوج يعرف على طول إذا الرفع وصل ولا السيرفر لسه على كود قديم.
+ */
+function buildStamp() {
+  const parts = [];
+  if (process.env.BUILD_HASH) parts.push(process.env.BUILD_HASH);
+  try {
+    const file = require.resolve('./lib/soundsticker');
+    const stat = fs.statSync(file);
+    const when = new Date(stat.mtimeMs).toISOString().slice(0, 16).replace('T', ' ');
+    parts.push(`soundsticker ${soundSticker.VERSION || '?'}`);
+    parts.push(`${Math.round(stat.size / 1024)}KB`);
+    parts.push(when);
+  } catch {
+    parts.push('soundsticker ?');
+  }
+  return parts.join(' · ');
+}
+
 function banner() {
   const name = ['HAY', 'DRA'].join('');
   console.log(`
@@ -52,6 +72,7 @@ function banner() {
      © 2026 ${name} — All rights reserved
      github.com/0xBx2
   ╚════════════════════════════════════════════╝
+  الكود الشغال: ${buildStamp()}
 `);
 }
 

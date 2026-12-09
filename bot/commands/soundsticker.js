@@ -128,7 +128,18 @@ module.exports = {
       });
 
       const content = await sound.buildSoundSticker(proto, { stickerMessage, audioMessage });
-      await sock.sendMessage(jid, content, { quoted: msg });
+
+      // sendMessage بتمشي على generateWAMessageContent اللي بتصنّف الرسالة من
+      // مفاتيحها، وأي شكل مش عارفه بترمي "Invalid media type". فبنبعت من
+      // المستوى اللي تحت (relayMessage) اللي بياخد رسالة البروتوكول زي ما هي
+      // وبيشفّرها بـ encodeWAMessage — وهناك الـ hook بيحط الحقل ١٣٤.
+      if (typeof sock.relayMessage !== 'function') {
+        reply('نسخة المكتبة مفيهاش relayMessage، فاستيكر الصوت مش هيتبعت. باقي الاستيكرات شغالة عادي.');
+        return;
+      }
+      const messageId =
+        typeof baileys.generateMessageIDV2 === 'function' ? baileys.generateMessageIDV2(sock.user && sock.user.id) : undefined;
+      await sock.relayMessage(jid, content, { messageId });
       reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊`);
     } catch (err) {
       reply(`مش قادر أبعت الاستيكر: ${String(err.message || '').slice(0, 120)}`);

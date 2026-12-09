@@ -16,6 +16,9 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const fs = require('fs');
 
+// نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
+const VERSION = 'v2-relay';
+
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
 const AUDIO_MIME = 'audio/ogg; codecs=opus';
@@ -389,6 +392,7 @@ function soundHash(oggBuffer) {
 }
 
 module.exports = {
+  VERSION,
   MAX_AUDIO,
   AUDIO_MIME,
   EMOJI,
