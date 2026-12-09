@@ -177,6 +177,31 @@ module.exports = function pagesRouter(ctx) {
     });
   });
 
+  router.get('/forgot', (req, res) => {
+    render(res, {
+      title: 'استعادة كلمة السر — حَيدرة',
+      description: 'اطلب رابط لاستعادة كلمة السر في منصة حَيدرة.',
+      active: 'login',
+      body: pages.forgot(),
+      scripts: ['/js/password.js'],
+    });
+  });
+
+  // GET بس بيعرض الصفحة: بنفحص التوكن عشان نعرض الفورم لو صالح،
+  // ومش بنغيّر أي حاجة — التغيير بيحصل بـ POST بعد ما المستخدم يكتب كلمة السر.
+  router.get('/reset', (req, res) => {
+    const resetToken = String(req.query.token || '');
+    const row = resetToken ? users.byResetToken(resetToken) : null;
+    const valid = Boolean(row && row.reset_expires && row.reset_expires >= Date.now());
+    render(res, {
+      title: 'كلمة سر جديدة — حَيدرة',
+      description: 'حدد كلمة سر جديدة لحسابك في منصة حَيدرة.',
+      active: 'login',
+      body: pages.reset({ status: valid ? 'form' : 'invalid', token: valid ? resetToken : '' }),
+      scripts: ['/js/password.js'],
+    });
+  });
+
   /**
    * حالة التوكن من غير أي تغيير في الحساب.
    * confirm = صالح ومستني ضغطة المستخدم، expired = وقته خلص، invalid = مش موجود.

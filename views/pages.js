@@ -938,7 +938,7 @@ function login({ next = '/dashboard' }) {
       <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>
       <div class="field"><label for="password">كلمة السر</label><input id="password" name="password" class="input" type="password" autocomplete="current-password" required></div>`,
     submit: 'دخول',
-    footer: 'مفيش حساب؟ <a href="/signup">أنشئ واحد</a>',
+    footer: 'مفيش حساب؟ <a href="/signup">أنشئ واحد</a> · <a href="/forgot">نسيت كلمة السر؟</a>',
     side: `
       <h2>تذكير سريع</h2>
       <ol class="side-steps">
@@ -960,6 +960,53 @@ function verify({ status, email, token }) {
   return `<section class="page-head"><div class="wrap">${body}</div></section>`;
 }
 
+function forgot() {
+  return authShell({
+    mode: 'forgot',
+    title: 'نسيت كلمة السر؟',
+    subtitle: 'اكتب بريدك وهنبعتلك رابط تحدّد منه كلمة سر جديدة.',
+    fields: `
+      <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>`,
+    submit: 'ابعت رابط الاستعادة',
+    footer: 'افتكرتها؟ <a href="/login">تسجيل الدخول</a>',
+    side: `
+      <h2>قبل ما تطلب</h2>
+      <ol class="side-steps">
+        <li>الرابط بيوصل على بريدك، وصالح ساعة واحدة.</li>
+        <li>الرابط بيشتغل مرة واحدة بس.</li>
+        <li>لما تغيّر كلمة السر، كل الأجهزة اللي داخلة بتخرج.</li>
+      </ol>`,
+  });
+}
+
+function reset({ status = 'form', token = '' }) {
+  if (status !== 'form') {
+    return `<section class="page-head"><div class="wrap">
+      <h1>الرابط مش صحيح أو انتهت صلاحيته.</h1>
+      <p class="lede">اطلب رابط استعادة جديد وهنبعت على بريدك من تاني.</p>
+      <a class="btn btn-primary" href="/forgot">اطلب رابط جديد</a>
+    </div></section>`;
+  }
+  return authShell({
+    mode: 'reset',
+    title: 'كلمة سر جديدة',
+    subtitle: 'اكتب كلمة السر الجديدة مرتين. لازم ٨ أحرف على الأقل.',
+    fields: `
+      <input type="hidden" name="token" value="${esc(token)}">
+      <div class="field"><label for="password">كلمة السر الجديدة</label><input id="password" name="password" class="input" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="field"><label for="password2">تأكيد كلمة السر</label><input id="password2" name="password2" class="input" type="password" autocomplete="new-password" minlength="8" required></div>`,
+    submit: 'احفظ كلمة السر',
+    footer: '<a href="/login">رجوع لتسجيل الدخول</a>',
+    side: `
+      <h2>اللي بيحصل بعدها</h2>
+      <ol class="side-steps">
+        <li>كلمة السر الجديدة بتحل محل القديمة فورًا.</li>
+        <li>كل الجلسات المفتوحة على الحساب بتخرج.</li>
+        <li>الرابط بيبوظ بعد الاستخدام.</li>
+      </ol>`,
+  });
+}
+
 function notFound() {
   return `<section class="page-head"><div class="wrap">
     <span class="eyebrow mono">404</span>
@@ -969,4 +1016,17 @@ function notFound() {
   </div></section>`;
 }
 
-module.exports = { home, plans, pair, dashboard, commands: commandsPage, admin: adminPage, signup, login, verify, notFound };
+module.exports = {
+  home,
+  plans,
+  pair,
+  dashboard,
+  commands: commandsPage,
+  admin: adminPage,
+  signup,
+  login,
+  verify,
+  forgot,
+  reset,
+  notFound,
+};

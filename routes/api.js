@@ -13,6 +13,7 @@ const config = require('../lib/config');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const VERIFY_TTL_MS = 1000 * 60 * 60 * 24; // 24 ساعة
+const RESET_TTL_MS = 1000 * 60 * 60; // ساعة واحدة لرابط استعادة كلمة السر
 // رد واحد للتسجيل سواء البريد جديد أو مسجل، عشان ما نكشفش مين عنده حساب
 const SIGNUP_OK = 'تم إنشاء الحساب — بعتنا رابط تفعيل على بريدك.';
 
@@ -290,6 +291,87 @@ module.exports = function apiRouter(ctx) {
       message: 'بعتنا رابط تفعيل جديد.',
       devLink: config.isDev() ? link : undefined,
     });
+  });
+
+  // ---------- استعادة كلمة السر ----------
+
+  // رد واحد في الحالتين: بريد مسجل أو مش مسجل، عشان ما نكشفش مين عنده حساب
+  const RESET_SENT =
+    'لو البريد ده مسجل عندنا، بعتنا عليه رابط لاستعادة كلمة السر. الرابط صالح ساعة واحدة ولمرة واحدة.';
+
+  router.post('/auth/forgot', async (req, res) => {
+    const ip = req.ip || 'unknown';
+    const limit = ratelimit.hit(`forgot:${ip}`, 5, 15 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+    if (!baseUrlReady()) {
+      return fail(res, 503, 'BASE_URL مش مضبوط على السيرفر — كلّم صاحب الموقع', 'config');
+    }
+    if (!mailReady()) {
+      return fail(res, 503, 'إرسال البريد مش مضبوط على السيرفر دلوقتي — كلّم صاحب الموقع', 'mail_config');
+    }
+
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const row = db.users.byEmail(email);
+    let devLink;
+
+    if (row) {
+      const resetToken = token();
+      db.users.setResetToken(row.id, resetToken, Date.now() + RESET_TTL_MS);
+      const link = `${originFor(req)}/reset?token=${resetToken}`;
+      db.audit.add({ userId: row.id, action: 'password_reset_request', ip });
+      // مش بنستنى البريد: الرد واحد ووقته ما يفرّقش بين بريد مسجل وغيره
+      mailer
+        .send({
+          to: row.email,
+          subject: 'استعادة كلمة السر في حَيدرة',
+          text:
+            `أهلًا ${row.name},\n\n` +
+            'وصلنا طلب إنك تغيّر كلمة السر. افتح الرابط ده عشان تحدد كلمة سر جديدة:\n\n' +
+            `${link}\n\n` +
+            'الرابط صالح لساعة واحدة ولمرة واحدة بس.\n' +
+            'لو مش انت اللي طلبت، تجاهل الرسالة — كلمة السر القديمة زي ما هي.',
+          html:
+            '<div dir="rtl" style="font-family:sans-serif;line-height:1.8">' +
+            `<p>أهلًا ${escHtml(row.name)},</p>` +
+            '<p>وصلنا طلب إنك تغيّر كلمة السر. اضغط الزرار ده عشان تحدد كلمة سر جديدة:</p>' +
+            `<p><a href="${link}" style="display:inline-block;background:#2f6bff;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none">غيّر كلمة السر</a></p>` +
+            '<p style="color:#666">الرابط صالح لساعة واحدة ولمرة واحدة بس. لو مش انت اللي طلبت، تجاهل الرسالة — كلمة السر القديمة زي ما هي.</p>' +
+            '</div>',
+        })
+        .catch((err) => db.audit.add({ userId: row.id, action: 'reset_mail_failed', meta: err.message, ip }));
+      devLink = config.isDev() ? link : undefined;
+    } else {
+      // نفس الشغل في الداتابيز برضه (كتابة على صف مش موجود)، عشان وقت الرد
+      // ما يفرّقش بين بريد مسجل وبريد مش مسجل
+      db.users.setResetToken(0, token(), Date.now() + RESET_TTL_MS);
+      db.audit.add({ userId: null, action: 'password_reset_unknown', ip });
+    }
+
+    res.json({ ok: true, message: RESET_SENT, devLink });
+  });
+
+  router.post('/auth/reset', async (req, res) => {
+    const ip = req.ip || 'unknown';
+    const limit = ratelimit.hit(`reset:${ip}`, 10, 15 * 60 * 1000);
+    if (!limit.ok) return fail(res, 429, `محاولات كتير — جرّب بعد ${limit.retryAfter} ثانية`, 'rate');
+
+    const resetToken = String(req.body.token || '').trim();
+    const password = String(req.body.password || '');
+    if (password.length < 8) return fail(res, 400, 'كلمة السر لازم ٨ أحرف على الأقل');
+
+    const row = resetToken ? db.users.byResetToken(resetToken) : null;
+    if (!row || !row.reset_expires || row.reset_expires < Date.now()) {
+      return fail(res, 400, 'الرابط مش صحيح أو انتهت صلاحيته — اطلب رابط جديد', 'reset_token');
+    }
+
+    const passwordHash = await auth.hashPassword(password);
+    // بيحفظ الكلمة الجديدة وبيشيل التوكن في نفس الخطوة
+    db.users.setPassword(row.id, passwordHash);
+    // كل جلسة مفتوحة على الحساب بتتقفل: التوكنات اللي اتاخدت قبل اللحظة دي بتبقى باطلة
+    db.users.setSessionsValidAfter(row.id, Math.floor(Date.now() / 1000));
+    db.audit.add({ userId: row.id, action: 'password_reset', ip });
+
+    res.json({ ok: true, message: 'كلمة السر اتغيرت. سجّل دخول بكلمة السر الجديدة.' });
   });
 
   // ---------- الخطط ----------
