@@ -1,0 +1,330 @@
+'use strict';
+
+/**
+ * استيكر بصوت (sound sticker) — اللي واتساب بيسميه audioStickerMessage.
+ *
+ * فكرته: الاستيكر نفسه ملف WebP والصوت ملف Ogg/Opus، والاتنين بيتحطوا في
+ * رسالة واحدة: الحقل ١٣٤ في Message جواه Message جواه stickerMessage،
+ * والاستيكر ده شايل الصوت في الحقل ٢٦.
+ *
+ * مكتبة واتساب اللي عندنا (haydraxbaileys) الـ proto بتاعها واقف عند حقل ١١٤،
+ * فأي حقل ١٣٤ بيتشال وهو بيتحول لبايتات. عشان كده بنعمل hook في الذاكرة بس:
+ * بنضيف الحقل وقت الإرسال وبنقراه وقت الاستقبال — من غير أي تعديل في node_modules.
+ */
+
+const crypto = require('crypto');
+const { execFile } = require('child_process');
+const fs = require('fs');
+
+const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
+const SIDE = 512;
+const AUDIO_MIME = 'audio/ogg; codecs=opus';
+const EMOJI = '🔊';
+
+// ------------------------------------------------------------------ ffmpeg
+
+/** مسار ffmpeg: متغير بيئة، وبعده الحزم اللي بتنزّل الملف معاها، وبعده PATH */
+let ffmpegBin;
+function ffmpeg() {
+  if (ffmpegBin !== undefined) return ffmpegBin;
+  if (process.env.FFMPEG_PATH) {
+    ffmpegBin = process.env.FFMPEG_PATH;
+    return ffmpegBin;
+  }
+  for (const pkg of ['@ffmpeg-installer/ffmpeg', 'ffmpeg-static']) {
+    try {
+      const found = require(pkg);
+      const file = typeof found === 'string' ? found : found && found.path;
+      if (file && fs.existsSync(file)) {
+        ffmpegBin = file;
+        return ffmpegBin;
+      }
+    } catch {
+      /* مش مسطبة — نجرب اللي بعدها */
+    }
+  }
+  ffmpegBin = 'ffmpeg'; // آخر حل: اللي على الجهاز نفسه
+  return ffmpegBin;
+}
+
+function hasFfmpeg() {
+  const bin = ffmpeg();
+  if (bin !== 'ffmpeg') return true;
+  try {
+    const { execFileSync } = require('child_process');
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** بيشغّل ffmpeg ويدخّله الملف من الـ stdin ويرجّع المخرج */
+function run(args, input) {
+  return new Promise((resolve, reject) => {
+    const child = execFile(ffmpeg(), args, { maxBuffer: 96 * 1024 * 1024, encoding: 'buffer' }, (err, stdout, stderr) => {
+      if (err) {
+        const text = String((stderr && stderr.toString()) || err.message || '').slice(0, 300);
+        reject(new Error(text));
+        return;
+      }
+      resolve({ stdout, stderr: String((stderr && stderr.toString()) || '') });
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(input || Buffer.alloc(0));
+  });
+}
+
+/** مدة الصوت بالثواني — من سطر ffmpeg نفسه (من غير ffprobe) */
+async function durationOf(buffer) {
+  try {
+    const { stderr } = await run(['-hide_banner', '-i', 'pipe:0', '-f', 'null', '-'], buffer);
+    const match = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(stderr);
+    if (!match) return 0;
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  } catch (err) {
+    const match = /time=(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(String(err.message || ''));
+    if (!match) return 0;
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  }
+}
+
+/** أي صوت → Ogg/Opus مونو ٤٨ كيلو، وتحت حد واتساب */
+async function toOpusOgg(buffer) {
+  if (!buffer || !buffer.length) return { ok: false, error: 'مفيش صوت أحوّله.' };
+  if (!hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أحوّل الصوت.' };
+
+  const base = ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '48000', '-c:a', 'libopus'];
+  try {
+    for (const bitrate of ['48k', '32k', '24k']) {
+      const { stdout } = await run([...base, '-b:a', bitrate, '-f', 'ogg', 'pipe:1'], buffer);
+      if (stdout.length && stdout.length <= MAX_AUDIO) {
+        return { ok: true, buffer: stdout, seconds: await durationOf(stdout) };
+      }
+    }
+    // لسه كبير: نقصّ من آخره لحد ما يدخل
+    const seconds = await durationOf(buffer);
+    const fit = Math.max(1, Math.floor((MAX_AUDIO * 8) / 24000) - 1);
+    const take = seconds ? Math.min(seconds, fit) : fit;
+    const { stdout } = await run([...base, '-b:a', '24k', '-t', String(take), '-f', 'ogg', 'pipe:1'], buffer);
+    if (stdout.length && stdout.length <= MAX_AUDIO) {
+      return { ok: true, buffer: stdout, seconds: await durationOf(stdout), trimmed: true };
+    }
+    return { ok: false, error: 'الصوت طويل أوي — ابعت مقطع أقصر من ٣٠ ثانية.' };
+  } catch (err) {
+    return { ok: false, error: `مش قادر أقرا الصوت ده: ${String(err.message || '').slice(0, 120)}` };
+  }
+}
+
+/** أول فريم من فيديو → PNG */
+async function firstFrame(buffer) {
+  if (!hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أطلّع فريم من الفيديو.' };
+  try {
+    const { stdout } = await run(
+      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1'],
+      buffer
+    );
+    if (!stdout.length) return { ok: false, error: 'مش قادر أطلّع صورة من الفيديو ده.' };
+    return { ok: true, buffer: stdout };
+  } catch (err) {
+    return { ok: false, error: `مش قادر أقرا الفيديو: ${String(err.message || '').slice(0, 120)}` };
+  }
+}
+
+// ------------------------------------------------------------- protobuf
+
+/** varint زي ما protobuf بيكتبه */
+function varint(value) {
+  const bytes = [];
+  let n = Number(value) >>> 0;
+  while (n > 127) {
+    bytes.push((n & 0x7f) | 0x80);
+    n = Math.floor(n / 128);
+  }
+  bytes.push(n);
+  return Buffer.from(bytes);
+}
+
+const tag = (field, wire) => varint((field << 3) | wire);
+const varintField = (field, value) => Buffer.concat([tag(field, 0), varint(value)]);
+const bytesField = (field, payload) => Buffer.concat([tag(field, 2), varint(payload.length), payload]);
+
+/** بيدوّر على حقل معيّن في رسالة protobuf خام ويرجّع بياناته */
+function scanField(buffer, wanted) {
+  let pos = 0;
+  while (pos < buffer.length) {
+    let shift = 0;
+    let key = 0;
+    let byte;
+    do {
+      if (pos >= buffer.length) return null;
+      byte = buffer[pos];
+      pos += 1;
+      key += (byte & 0x7f) * 2 ** shift;
+      shift += 7;
+    } while (byte & 0x80);
+    const field = Math.floor(key / 8);
+    const wire = key & 7;
+    if (wire === 0) {
+      let value = 0;
+      let scale = 1;
+      do {
+        if (pos >= buffer.length) return null;
+        byte = buffer[pos];
+        pos += 1;
+        value += (byte & 0x7f) * scale;
+        scale *= 128;
+      } while (byte & 0x80);
+      if (field === wanted) return { wire, value };
+    } else if (wire === 2) {
+      let len = 0;
+      shift = 0;
+      do {
+        if (pos >= buffer.length) return null;
+        byte = buffer[pos];
+        pos += 1;
+        len += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+      } while (byte & 0x80);
+      const payload = buffer.subarray(pos, pos + len);
+      pos += len;
+      if (field === wanted) return { wire, value: Buffer.from(payload) };
+    } else if (wire === 5) {
+      pos += 4;
+    } else if (wire === 1) {
+      pos += 8;
+    } else {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * بيبني الحقل ١٣٤: FutureProofMessage { message { stickerMessage { …, premium=0, emojis, audioMessage } } }
+ */
+function typeOf(proto, name) {
+  return (proto.Message && proto.Message[name]) || proto[name];
+}
+
+function buildEnvelope(proto, { stickerMessage, audioMessage }) {
+  const Sticker = typeOf(proto, 'StickerMessage');
+  const Audio = typeOf(proto, 'AudioMessage');
+  const stickerBytes = Sticker.encode(stickerMessage).finish();
+  const audioBytes = Audio.encode(audioMessage).finish();
+  const withAudio = Buffer.concat([
+    stickerBytes,
+    varintField(24, 0), // premium = 0
+    bytesField(25, Buffer.from(EMOJI, 'utf8')), // emojis
+    bytesField(26, audioBytes), // audioMessage
+  ]);
+  const innerMessage = bytesField(26, withAudio); // Message { stickerMessage }
+  return bytesField(1, innerMessage); // FutureProofMessage { message }
+}
+
+/** بيقرا الحقل ١٣٤ ويرجّعه بشكل رسالة عادية */
+function readEnvelope(proto, payload) {
+  const futureProof = scanField(payload, 1);
+  if (!futureProof) return null;
+  const inner = scanField(futureProof.value, 26);
+  if (!inner) return null;
+  const sticker = typeOf(proto, 'StickerMessage').decode(inner.value);
+  const premium = scanField(inner.value, 24);
+  const emojis = scanField(inner.value, 25);
+  const audio = scanField(inner.value, 26);
+  return {
+    message: {
+      stickerMessage: {
+        ...sticker,
+        premium: premium ? premium.value : null,
+        emojis: emojis ? emojis.value.toString('utf8') : '',
+        audioMessage: audio ? typeOf(proto, 'AudioMessage').decode(audio.value) : null,
+      },
+    },
+  };
+}
+
+/**
+ * hook في الذاكرة على proto.Message:
+ * — encode: أي رسالة فيها __audioSticker134 بتتحول للحقل ١٣٤ بدل stickerMessage
+ * — decode: الحقل ١٣٤ بيترجع audioStickerMessage بدل ما يضيع
+ */
+function installHooks(proto) {
+  if (!proto || !proto.Message || proto.Message.__haydraSoundSticker) return proto;
+  const originalEncode = proto.Message.encode;
+  const originalDecode = proto.Message.decode;
+  const Writer = originalEncode({}).constructor; // protobufjs Writer
+
+  proto.Message.encode = function encode(message, writer) {
+    const payload = message && message.__audioSticker134;
+    if (!payload) return originalEncode.call(this, message, writer);
+    const clean = { ...message };
+    delete clean.__audioSticker134;
+    delete clean.stickerMessage; // الاستيكر بيروح جوه ١٣٤
+    const out = writer || new Writer();
+    originalEncode.call(this, clean, out);
+    out.uint32((134 << 3) | 2); // tag الحقل ١٣٤
+    out.bytes(payload); // bytes بتكتب الطول لوحدها قبله
+    return out;
+  };
+
+  proto.Message.decode = function decode(buffer, length) {
+    const message = originalDecode.call(this, buffer, length);
+    try {
+      const found = scanField(buffer, 134);
+      if (found && found.value) {
+        const envelope = readEnvelope(proto, found.value);
+        if (envelope) message.audioStickerMessage = envelope;
+      }
+    } catch {
+      /* لو الحقل مش مفهوم نسيب الرسالة زي ما هي */
+    }
+    return message;
+  };
+
+  proto.Message.__haydraSoundSticker = true;
+  return proto;
+}
+
+// ------------------------------------------------------------------ إرسال
+
+const quietLogger = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {}, trace: () => {}, child: () => quietLogger };
+
+/** بينزّل ميديا أي رسالة (مش لازم تكون اللي بنرد عليها) */
+async function downloadMessage(sock, message) {
+  const baileys = await import('haydraxbaileys');
+  const download = baileys.downloadMediaMessage || (baileys.default && baileys.default.downloadMediaMessage);
+  if (typeof download !== 'function') throw new Error('المكتبة مفيهاش downloadMediaMessage');
+  return download(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage, logger: quietLogger });
+}
+
+/** استيكر + صوت → رسالة واحدة جاهزة للإرسال */
+async function buildSoundSticker(proto, { stickerMessage, audioMessage }) {
+  installHooks(proto);
+  const envelope = buildEnvelope(proto, { stickerMessage, audioMessage });
+  return { stickerMessage, __audioSticker134: envelope };
+}
+
+/** بصمة الصوت اللي واتساب بيتأكد بيها إن الصوت بتاع الاستيكر */
+function soundHash(oggBuffer) {
+  return crypto.createHash('sha256').update(oggBuffer).digest('base64');
+}
+
+module.exports = {
+  MAX_AUDIO,
+  AUDIO_MIME,
+  EMOJI,
+  SIDE,
+  ffmpeg,
+  hasFfmpeg,
+  toOpusOgg,
+  firstFrame,
+  durationOf,
+  downloadMessage,
+  installHooks,
+  buildEnvelope,
+  readEnvelope,
+  buildSoundSticker,
+  soundHash,
+  scanField,
+};

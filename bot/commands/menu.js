@@ -55,6 +55,7 @@ const ABOUT = {
   me: 'Your card',
   profile: 'Member card',
   sticker: 'Image to sticker',
+  soundsticker: 'Sticker with sound',
   toimg: 'Sticker to image',
   wame: 'WhatsApp link',
 };

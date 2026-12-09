@@ -21,6 +21,8 @@ const { PLANS, meetsPlan } = require('../lib/plans');
 const forward = require('./lib/forward');
 const autoStatus = require('./lib/status');
 const guards = require('./lib/guards');
+const mediaCache = require('./lib/media-cache');
+const soundSticker = require('./lib/soundsticker');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -198,6 +200,14 @@ async function start() {
   if (typeof makeWASocket !== 'function' || typeof useMultiFileAuthState !== 'function') {
     console.error('  haydraxbaileys مش مصدّرة makeWASocket/useMultiFileAuthState — الإصدار غلط');
     process.exit(1);
+  }
+
+  // استيكرات الصوت: المكتبة بتشيل الحقل ١٣٤ وهو بيمر، فبنركّب hook في الذاكرة
+  // مرة واحدة هنا عشان الرسايل الجاية بالصوت تتقرا صح (من غير أي تعديل في node_modules)
+  try {
+    soundSticker.installHooks(baileys.proto);
+  } catch (err) {
+    console.error('  ⚠ مش قادر أركّب قارئ استيكرات الصوت:', err.message);
   }
 
   // هوية الجهاز بقت لكل جلسة لوحدها ومحفوظة جوه مجلد الجلسة
@@ -464,6 +474,9 @@ async function start() {
             seen.add(msg.key.id);
             continue;
           }
+
+          // آخر صورة وآخر صوت لكل واحد — أمر .soundsticker بيجمع الاتنين
+          mediaCache.remember(msg);
 
           // رسايل «مشاهدة مرة واحدة»: بتنحفظ قبل أي تعامل مع النص
           const opened = viewOnce.unwrapContent(msg.message);

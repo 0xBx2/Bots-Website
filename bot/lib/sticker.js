@@ -129,18 +129,20 @@ function vp8xChunk(width, height) {
  * بنقرا chunks الملف ونحط EXIF بعد VP8X ونولّع علمه، وبعدها نصلّح طول RIFF.
  */
 /** EXIF واتساب: اسم الباكدج والمؤلف — ده اللي واتساب بيقراه ويعرضه */
-function packExif(pack, author) {
+function packExif(pack, author, extra) {
   const json = JSON.stringify({
     'sticker-pack-id': 'com.haydra.bot',
     'sticker-pack-name': String(pack || 'Haydra'),
     'sticker-pack-publisher': String(author || '0xBx2'),
-    emojis: ['🙂'],
+    emojis: (extra && extra.emojis) || ['🙂'],
+    // استيكرات الصوت: واتساب بيقرا منها بصمة الصوت
+    ...(extra || {}),
   });
   return Buffer.concat([EXIF_TEMPLATE, Buffer.from(json, 'utf8')]);
 }
 
-function withPack(webp, pack, author) {
-  const exif = webpChunk('EXIF', packExif(pack, author));
+function withPack(webp, pack, author, extra) {
+  const exif = webpChunk('EXIF', packExif(pack, author, extra));
 
   const chunks = [];
   let hasVp8x = false;
@@ -177,7 +179,7 @@ function withPack(webp, pack, author) {
  * صورة → استيكر WebP ٥١٢×٥١٢ بخلفية شفافة.
  * بيرجع { ok, buffer } أو { ok: false, error }.
  */
-async function imageToSticker(buffer, { pack, author } = {}) {
+async function imageToSticker(buffer, { pack, author, extra } = {}) {
   const lib = sharp();
   if (!lib) return { ok: false, error: 'مكتبة الصور (sharp) مش مسطبة على السيرفر — شغّل npm install.' };
   if (!buffer || !buffer.length) return { ok: false, error: 'مفيش صورة أشتغل عليها.' };
@@ -203,7 +205,7 @@ async function imageToSticker(buffer, { pack, author } = {}) {
   }
 
   if (webp.length > MAX_STICKER) return { ok: false, error: 'الصورة طلعت كبيرة على واتساب، جرّب صورة أبسط.' };
-  return { ok: true, buffer: withPack(webp, pack, author) };
+  return { ok: true, buffer: withPack(webp, pack, author, extra) };
 }
 
 /** سقف الاستيكر اللي بنعدّله — واتساب نفسه بيقبل لحد ميجا */
