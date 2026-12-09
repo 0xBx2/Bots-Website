@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const prefs = require('../lib/prefs');
 
-// كارت المنيو (صورة) — لو الملف مش موجود بنبعت النص بس زي الأول بالظبط
-const CARD_FILE = path.join(__dirname, '..', '..', 'assets', 'menu-card.png');
+// صورة المنيو: بوستر اللوجو — لو الملف مش موجود بنبعت النص بس زي الأول بالظبط
+const CARD_FILE = path.join(__dirname, '..', '..', 'assets', 'launch-poster.png');
 const MAX_CAPTION = 1024; // حد الكابشن في واتساب
 
 function readCard() {
