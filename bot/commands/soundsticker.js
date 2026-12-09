@@ -108,37 +108,26 @@ module.exports = {
 
     try {
       const baileys = await import('haydraxbaileys');
-      const prepare = baileys.prepareWAMessageMedia;
       const proto = baileys.proto;
-      if (!prepare || !proto) throw new Error('المكتبة مفيهاش prepareWAMessageMedia');
+      if (!proto) throw new Error('المكتبة مش مصدّرة proto.');
       sound.installHooks(proto);
 
-      // النسخ المختلفة من المكتبة بتسمّي دالة الرفع باسم مختلف:
-      // الأقدم uploadMedia والأحدث waUploadToServer. لو مفيش ولا واحدة
-      // بنقولها بوضوح بدل ما نوقع بخطأ bind
-      const upload =
-        typeof sock.uploadMedia === 'function'
-          ? sock.uploadMedia.bind(sock)
-          : typeof sock.waUploadToServer === 'function'
-            ? sock.waUploadToServer
-            : null;
-      if (!upload) {
-        reply('نسخة المكتبة اللي على السيرفر مفيهاش دالة رفع الميديا، فاستيكر الصوت مش هيشتغل عليها. باقي الاستيكرات شغالة عادي.');
-        return;
-      }
-      const stickerMedia = await prepare(
-        { sticker: sticker.buffer },
-        { upload, mediaTypeOverride: 'sticker', logger: quiet, options: { sock } }
-      );
-      const audioMedia = await prepare(
-        { audio: ogg.buffer, mimetype: sound.AUDIO_MIME, ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
-        { upload, mediaTypeOverride: 'audio', logger: quiet, options: { sock } }
-      );
-
-      const content = await sound.buildSoundSticker(proto, {
-        stickerMessage: stickerMedia.stickerMessage,
-        audioMessage: audioMedia.audioMessage,
+      // بنرفع الاتنين بإيدينا بدل prepareWAMessageMedia عشان ما نقعش في
+      // "Invalid media type" بتاعتها، وكل خطوة ليها رسالة واضحة لو فشلت
+      const stickerMessage = await sound.uploadMediaMessage(baileys, sock, {
+        kind: 'sticker',
+        buffer: sticker.buffer,
+        mimetype: 'image/webp',
+        extra: { isAnimated: false, stickerSentTs: Date.now() },
       });
+      const audioMessage = await sound.uploadMediaMessage(baileys, sock, {
+        kind: 'audio',
+        buffer: ogg.buffer,
+        mimetype: sound.AUDIO_MIME,
+        extra: { ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
+      });
+
+      const content = await sound.buildSoundSticker(proto, { stickerMessage, audioMessage });
       await sock.sendMessage(jid, content, { quoted: msg });
       reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊`);
     } catch (err) {
