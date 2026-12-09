@@ -20,7 +20,7 @@ const FILE = process.env.PREFS_FILE || path.join(dataDir(), 'prefs.json');
 const DEFAULTS = {
   prefix: null, // null = البادئة الافتراضية من البيئة
   disabled: [], // أوامر مقفولة في الجلسة دي
-  watermark: 'حَيدرة',
+  watermark: '',
   anticall: false,
   pmblocker: false,
   afk: {}, // { "jid": "السبب" } — مش موجود يعني مش AFK
