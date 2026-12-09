@@ -11,9 +11,25 @@ const ICONS = {
   layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3.5l8 4.2-8 4.2-8-4.2 8-4.2z"/><path d="M4 12.4l8 4.2 8-4.2"/><path d="M4 16.8l8 4.2 8-4.2"/></svg>',
 };
 
-function planCard(plan, { compact = false } = {}) {
+function planCard(plan, { compact = false, user = null, interested = false } = {}) {
   const isPaid = plan.id !== 'free';
   const price = plan.price === null ? '<span class="price-soon">يُعلن قريبًا</span>' : `${plan.price}<span class="cur">${plan.currency}</span>`;
+
+  // الزرار بيفرق لو إنت داخل: مفيش تسجيل تاني ولا رجوع لصفحة الدخول
+  const cta = compact
+    ? `<a class="btn ${isPaid ? 'btn-ghost' : 'btn-primary'} btn-block" href="/plans">${isPaid ? 'تفاصيل الخطة' : 'ابدأ الآن'}</a>`
+    : isPaid
+      ? user
+        ? interested
+          ? `<button class="btn btn-ghost btn-block" type="button" disabled>مسجّل اهتمامك ✓</button>`
+          : `<form method="post" action="/plans/interest" class="plan-interest">
+              <input type="hidden" name="plan" value="${plan.id}">
+              <button class="btn btn-ghost btn-block" type="submit">سجّل اهتمامك</button>
+            </form>`
+        : `<a class="btn btn-ghost btn-block" href="/signup">سجّل اهتمامك</a>`
+      : user
+        ? `<a class="btn btn-primary btn-block" href="/pair">اربط رقمك</a>`
+        : `<a class="btn btn-primary btn-block" href="/signup">ابدأ مجانًا</a>`;
   return `<article class="plan-card${isPaid ? ' plan-card--accent' : ''}">
     <div class="plan-top">
       <span class="plan-name">${plan.name}</span>
@@ -24,11 +40,7 @@ function planCard(plan, { compact = false } = {}) {
     <ul class="plan-list">
       ${plan.features.map((f) => `<li>${f}</li>`).join('')}
     </ul>
-    ${compact
-      ? `<a class="btn ${isPaid ? 'btn-ghost' : 'btn-primary'} btn-block" href="/plans">${isPaid ? 'تفاصيل الخطة' : 'ابدأ الآن'}</a>`
-      : isPaid
-        ? `<a class="btn btn-ghost btn-block" href="/signup">سجّل اهتمامك</a>`
-        : `<a class="btn btn-primary btn-block" href="/signup">ابدأ مجانًا</a>`}
+    ${cta}
   </article>`;
 }
 
@@ -227,7 +239,7 @@ function payBox(pay) {
   </div>`;
 }
 
-function plans({ user, pay }) {
+function plans({ user, pay, interest = {}, notice = '' }) {
   const rows = [
     ['عدد الأرقام', 'رقم واحد', 'غير محدود'],
     ['كود اقتران من المتصفح', 'متاح', 'متاح'],
@@ -247,9 +259,18 @@ function plans({ user, pay }) {
 </section>
 
 <section class="section section--tight">
+  <div class="wrap">
+    ${
+      notice === 'ok'
+        ? '<p class="plan-note plan-note--ok">سجلنا اهتمامك بالخطة غير المحدودة. هنكلّمك على بريد حسابك أول ما تتفعّل — مش محتاج تعمل أي حاجة تانية.</p>'
+        : notice === 'already'
+          ? '<p class="plan-note">إنت مسجّل اهتمامك بالخطة غير المحدودة بالفعل. مش محتاج تسجّله تاني.</p>'
+          : ''
+    }
+  </div>
   <div class="wrap plan-grid">
-    ${planCard(PLANS.free)}
-    ${planCard(PLANS.unlimited)}
+    ${planCard(PLANS.free, { user })}
+    ${planCard(PLANS.unlimited, { user, interested: !!interest.unlimited })}
   </div>
   ${payBox(pay)}
 </section>

@@ -4,7 +4,7 @@ const express = require('express');
 const { layout } = require('../views/layout');
 const pages = require('../views/pages');
 const { PLANS, planFor } = require('../lib/plans');
-const { sessions, users } = require('../lib/db');
+const { sessions, users, audit, getDb } = require('../lib/db');
 const { safeNext } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
 const commandsMeta = require('../lib/commands-meta');
@@ -31,6 +31,18 @@ const PAY = {
     ? String(process.env.PAY_PRICE).trim()
     : '',
 };
+
+/**
+ * الاهتمام بالخطة بيتحفظ في audit_log بنفس user_id (مفيش جدول جديد)،
+ * والقراءة من نفس المكان عشان الزرار يعرف إنه مسجّل قبل كده.
+ */
+function hasInterest(userId, planId) {
+  if (!userId) return false;
+  const row = getDb()
+    .prepare("SELECT id FROM audit_log WHERE user_id = ? AND action = 'plan_interest' AND meta = ? LIMIT 1")
+    .get(userId, planId);
+  return !!row;
+}
 
 module.exports = function pagesRouter(ctx) {
   const router = express.Router();
@@ -63,8 +75,27 @@ module.exports = function pagesRouter(ctx) {
       title: 'الخطط — حَيدرة',
       description: 'خطة مجانية برقم واحد وخطة غير محدودة. مقارنة كاملة وأسئلة متكررة.',
       active: 'plans',
-      body: pages.plans({ user: res.locals.user, pay: PAY }),
+      body: pages.plans({
+        user: res.locals.user,
+        pay: PAY,
+        interest: { unlimited: hasInterest(res.locals.user && res.locals.user.id, 'unlimited') },
+        notice: ['ok', 'already'].includes(String(req.query.interest || '')) ? String(req.query.interest) : '',
+      }),
     });
+  });
+
+  /**
+   * تسجيل الاهتمام بالخطة غير المحدودة من غير ما حد يطلع برة صفحته.
+   * الحماية على السيرفر: اللي مش داخل بيتحوّل للدخول ويرجع لنفس الصفحة،
+   * واللي داخل بيتسجل اهتمامه مرة واحدة ويرجع لـ/plans برسالة واضحة.
+   */
+  router.post('/plans/interest', (req, res) => {
+    if (!req.user) return res.redirect('/login?next=' + encodeURIComponent('/plans'));
+    const planId = String((req.body && req.body.plan) || 'unlimited');
+    if (!PLANS[planId] || planId === 'free') return res.redirect('/plans');
+    if (hasInterest(req.user.id, planId)) return res.redirect('/plans?interest=already');
+    audit.add({ userId: req.user.id, action: 'plan_interest', meta: planId, ip: req.ip });
+    res.redirect('/plans?interest=ok');
   });
 
   router.get('/pair', (req, res) => {
