@@ -234,6 +234,9 @@ function dateOf(value) {
   return `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`;
 }
 
+const CARD_HEADER = '╭─────〔 🎵 NOW PLAYING 〕─────╮';
+// خط فاصل بعرض الكارت تقريبًا
+const CARD_RULE = '─'.repeat(29);
 const CARD_CREDIT = 'Dev By Haydra';
 
 // الأمر ده يوتيوب بس — البحث واللينك الاتنين
@@ -248,34 +251,30 @@ function sourceLabel(url) {
 }
 
 /**
- * كابشن الأغنية: سطر لكل معلومة — الاسم، الفنان/القناة، المدة والمشاهدات،
- * المصدر واللينك، وسطر التوقيع. من غير هيدر ولا خطوط فاصلة ولا لافتات زيادة.
+ * كارت الأغنية زي الكارت القديم بالظبط: هيدر، سطر الاسم (والجزء العربي تحته)،
+ * الفنان/القناة، المدة، المشاهدات، اللينك، الخط الفاصل، وسطر التوقيع.
+ * كل السطور بنفس الحجم — مفيش خط كبير وصغير.
  */
 function buildCard(meta) {
-  const title = String(meta.title || 'أغنية')
-    .replace(/\s*\|\s*/g, ' · ')
-    .trim();
+  const title = String(meta.title || 'أغنية').trim();
+  // العنوان اللي جاي "إنجليزي | عربي" بيتقسم سطرين زي الكارت القديم
+  const parts = title.split('|').map((p) => p.trim()).filter(Boolean);
+  const head = parts[0] || title;
+  const second = parts.slice(1).join(' — ');
   const channel = String(meta.channel || meta.uploader || '').trim();
-  // سطر لكل معلومة، ومن غير أي لافتات عربية قبل النص — عشان العنوان العربي
-  // ما يتلخبطش مع الأرقام أو اللينك، وكل سطر بياخد اتجاهه من نصه
-  const lines = [`🎵 ${title}`];
-  if (channel) lines.push(`🎤 ${channel}`);
-  const bits = [];
-  if (Number(meta.duration) > 0) bits.push(`⏱ ${clock(meta.duration)}`);
-  if (num(meta.view_count)) bits.push(`👁 ${num(meta.view_count)}`);
-  if (bits.length) lines.push(bits.join(' · '));
-  const link = shortUrl(meta.webpage_url);
-  lines.push(link ? `🔗 ${sourceLabel(meta.webpage_url)} · ${link}` : `🔗 ${sourceLabel(meta.webpage_url)}`);
+
+  const lines = [CARD_HEADER, ''];
+  lines.push(`🔉 الاسم: ${head}${second ? ' |' : ''}`);
+  if (second) lines.push(second);
+  if (channel) lines.push(`👤 الفنان / القناة: ${channel}`);
+  if (Number(meta.duration) > 0) lines.push(`⏱ المدة: ${clock(meta.duration)}`);
+  if (num(meta.view_count)) lines.push(`👁 المشاهدات: ${num(meta.view_count)}`);
+  lines.push('');
+  // LRM في أول سطر اللينك: يتعرض من الشمال لليمين زي الكارت القديم
+  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${meta.webpage_url}`);
+  lines.push(CARD_RULE);
   lines.push(CARD_CREDIT);
   return lines.join('\n');
-}
-
-/** اللينك من غير https وwww — أقصر وأوضح في الكابشن */
-function shortUrl(url) {
-  return String(url || '')
-    .replace(/^https?:\/\//i, '')
-    .replace(/^www\./i, '')
-    .trim();
 }
 
 function clock(seconds) {
@@ -375,7 +374,7 @@ module.exports = {
 
       const { mime, ext } = audioMime(audio.stdout, meta.ext);
 
-      // صورة واحدة بس: البوستر ومعاه الكارت ككابشن، وبعدها الصوت
+      // الكارت زي ما هو بالظبط، بس بيتبعت مرة واحدة: كابشن على البوستر
       if (poster) {
         try {
           await send({ image: poster, caption: card });
