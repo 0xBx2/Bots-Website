@@ -410,6 +410,63 @@ function scopeOf(ctx) {
   };
 }
 
+let rewriteTimer = null;
+let rawDirty = false;
+
+/**
+ * إعادة كتابة الملف بعد التقليم: مش فورًا مع كل استيكر (الملف ممكن يوصل ٣٢ ميجا
+ * فكانت بتوقّف البوت لحظة كل مرة)، لكن مؤجلة ثواني وتتجمّع، وبتتكتب كمان عند الإغلاق.
+ */
+function scheduleRewrite() {
+  rawDirty = true;
+  if (rewriteTimer) return;
+  rewriteTimer = setTimeout(() => {
+    rewriteTimer = null;
+    if (rawDirty) {
+      rawDirty = false;
+      rewriteRawStore();
+    }
+  }, 5000);
+  rewriteTimer.unref?.();
+}
+
+function flushRawStore() {
+  if (rawDirty) {
+    rawDirty = false;
+    rewriteRawStore();
+  }
+}
+
+process.on('exit', flushRawStore);
+
+/** نفس حدود التقليم بتتطبق على اللي اتحمّل من الملف (ملف كبر قبل كده مثلًا) */
+function enforceRawCaps(protectKey) {
+  let pruned = false;
+  for (const map of rawStore.values()) {
+    while (map.size > RAW_PER_CHAT) {
+      const oldest = map.keys().next().value;
+      rawBytes -= map.get(oldest).length;
+      map.delete(oldest);
+      pruned = true;
+    }
+  }
+  while (rawStore.size > RAW_MAX_CHATS) {
+    const oldestKey = rawStore.keys().next().value;
+    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
+    rawStore.delete(oldestKey);
+    pruned = true;
+  }
+  while (rawBytes > RAW_MAX_TOTAL_BYTES && rawStore.size > 1) {
+    const oldestKey = rawStore.keys().next().value;
+    if (oldestKey === protectKey) break;
+    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
+    rawStore.delete(oldestKey);
+    pruned = true;
+  }
+  if (rawBytes < 0) rawBytes = 0;
+  return pruned;
+}
+
 function loadRawStore() {
   if (rawLoaded) return;
   rawLoaded = true;
@@ -465,6 +522,7 @@ function loadRawStore() {
       /* سطر مقطوع — بنعديه */
     }
   }
+  if (enforceRawCaps('')) scheduleRewrite();
 }
 
 /** كتابة الملف كله — بتتنادى وقت التقليم بس، مش مع كل استيكر */
@@ -530,36 +588,17 @@ function rememberIncoming(msg, scope) {
     map = new Map();
     rawStore.set(key, map);
   }
-  if (map.has(id)) rawBytes -= map.get(id).length;
+  const existed = map.has(id);
+  if (existed) rawBytes -= map.get(id).length;
   map.delete(id);
   map.set(id, bytes);
   rawBytes += bytes.length;
 
-  let pruned = false;
-  while (map.size > RAW_PER_CHAT) {
-    const oldest = map.keys().next().value;
-    rawBytes -= map.get(oldest).length;
-    map.delete(oldest);
-    pruned = true;
-  }
-  while (rawStore.size > RAW_MAX_CHATS) {
-    const oldestKey = rawStore.keys().next().value;
-    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
-    rawStore.delete(oldestKey);
-    pruned = true;
-  }
-  while (rawBytes > RAW_MAX_TOTAL_BYTES && rawStore.size > 1) {
-    const oldestKey = rawStore.keys().next().value;
-    if (oldestKey === key) break;
-    for (const buf of rawStore.get(oldestKey).values()) rawBytes -= buf.length;
-    rawStore.delete(oldestKey);
-    pruned = true;
-  }
-  if (rawBytes < 0) rawBytes = 0;
+  const pruned = enforceRawCaps(key);
 
-  // في الحالة العادية بنضيف سطر واحد بس؛ إعادة كتابة الملف بتحصل وقت التقليم فقط
-  if (pruned) rewriteRawStore();
-  else appendRaw(key, id, bytes);
+  // التقليم: إعادة كتابة مؤجلة ومجمّعة. غير كده بنضيف سطر واحد (ومش بنكرر نفس الرقم)
+  if (pruned || rawDirty) scheduleRewrite();
+  else if (!existed) appendRaw(key, id, bytes);
   return true;
 }
 
@@ -703,6 +742,7 @@ module.exports = {
   RAW_MAX_ITEM_BYTES,
   RAW_MAX_TOTAL_BYTES,
   RAW_FILE,
+  flushRawStore,
   scopeOf,
   scopeKey,
   rawOf,
