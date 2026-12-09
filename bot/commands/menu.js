@@ -29,6 +29,13 @@ const ABOUT = {
   autostatus: 'Auto status view',
   savestatus: 'Save status media',
   take: 'Rewrite sticker pack',
+  antilink: 'Block links',
+  anticontact: 'Block contacts',
+  antidelete: 'Restore deleted',
+  filter: 'Banned words',
+  mute: 'Silence the bot',
+  settings: 'Group settings',
+  warn: 'Warnings and kicks',
   add: 'Add member',
   ava: 'Member photo',
   close: 'Admins only',
@@ -54,7 +61,7 @@ const ABOUT = {
 
 const FOOTER = 'Dev By Haydra';
 const WIDTH = 26; // عرض سطور الفواصل
-const NAME_COL = 13; // عمود أسماء الأوامر، عشان الأوصاف تطلع كلها على نفس الخط
+const NAME_COL = 14; // عمود أسماء الأوامر، عشان الأوصاف تطلع كلها على نفس الخط
 
 /** سطر فاصل بعنوان القسم */
 function heading(title) {

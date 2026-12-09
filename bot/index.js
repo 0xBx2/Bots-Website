@@ -20,6 +20,7 @@ const viewOnce = require('../lib/view-once');
 const { PLANS, meetsPlan } = require('../lib/plans');
 const forward = require('./lib/forward');
 const autoStatus = require('./lib/status');
+const guards = require('./lib/guards');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -454,6 +455,14 @@ async function start() {
             if (!fromSelf) continue;
             // حد أمان لو الإرسال رجع من غير id وحصل لف
             if (!entry.selfBudget.allow()) continue;
+          }
+
+          // حراس الجروبات كلهم من هنا: منع اللينكات، جهات الاتصال، منع الحذف،
+          // الفلتر، والكتم. لو اتعالجت الرسالة هنا مش بتكمل للأوامر.
+          const gate = await guards.intercept({ sock, msg, fromSelf });
+          if (gate.skip) {
+            seen.add(msg.key.id);
+            continue;
           }
 
           // رسايل «مشاهدة مرة واحدة»: بتنحفظ قبل أي تعامل مع النص
