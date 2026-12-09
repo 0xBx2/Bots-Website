@@ -14,6 +14,7 @@ module.exports = {
     'وحد أقصى ١٥ ميجا و٣٠ دقيقة للفيديو الواحد. لو مش MP4 بيتبعت كملف.',
   usage: '.video (اللينك)',
   examples: ['.video https://youtu.be/xxxxxxx', '.tiktok https://vm.tiktok.com/xxxxxxx'],
+  quota: 'downloads',
   async run({ sock, msg, args, reply }) {
     const url = String((args && args[0]) || '').trim();
     if (!/^https?:\/\//i.test(url)) {

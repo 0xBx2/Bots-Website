@@ -1,0 +1,51 @@
+'use strict';
+
+/**
+ * .mp4 — فيديو بالاسم أو باللينك.
+ * بيعيد استخدام نفس مسار .video بالظبط (lib/ytdlp.js) — مفيش أي أداة أو API جديد،
+ * الفرق إنه لو مفيش لينك بيدوّر في يوتيوب بالاسم ويحمّل أول نتيجة.
+ */
+
+const { downloadVideo } = require('../lib/ytdlp');
+
+module.exports = {
+  name: 'mp4',
+  aliases: ['فيديو_mp4'],
+  category: 'معلومات',
+  description: 'ينزّل فيديو بالاسم أو باللينك',
+  detail:
+    'اكتب اسم الفيديو أو اللينك. لو اسم، البوت بيدوّر في يوتيوب ويحمّل أول نتيجة — بنفس أداة yt-dlp ' +
+    'اللي .video بيستخدمها، مفيش أي API خارجي. حد أقصى ١٥ ميجا و٣٠ دقيقة.',
+  usage: '.mp4 الاسم أو اللينك',
+  examples: ['.mp4 funny cats', '.mp4 https://youtu.be/xxxxxxx'],
+  quota: 'downloads',
+  async run({ sock, msg, args, reply }) {
+    const query = String((args || []).join(' ')).trim();
+    if (!query) {
+      reply('اكتب اسم الفيديو أو اللينك: .mp4 funny cats');
+      return;
+    }
+    const target = /^https?:\/\//i.test(query) ? query : `ytsearch1:${query}`;
+    reply('بستنى التنزيل...');
+    const res = await downloadVideo(target);
+    if (!res.ok) {
+      reply(res.error);
+      return;
+    }
+    const caption = String(res.caption || '').slice(0, 900);
+    const jid = msg.key.remoteJid;
+    try {
+      if (res.ext === 'mp4') {
+        await sock.sendMessage(jid, { video: res.buffer, mimetype: 'video/mp4', caption }, { quoted: msg });
+      } else {
+        await sock.sendMessage(
+          jid,
+          { document: res.buffer, mimetype: `video/${res.ext}`, fileName: res.fileName, caption },
+          { quoted: msg }
+        );
+      }
+    } catch (err) {
+      reply(`مش قادر أبعت الفيديو: ${err.message}`);
+    }
+  },
+};

@@ -32,6 +32,9 @@ module.exports = {
         `الفلتر: ${onOff(s.filter)} — ${s.words.length} كلمة`,
         `التحذيرات: ${onOff(s.warn)} — الطرد بعد ${s.warnLimit}`,
         `كتم البوت: ${onOff(s.mute)}`,
+        `منع المنشن الجماعي: ${onOff(s.antitag)}`,
+        `المنشن للأدمن بس: ${onOff(s.tagnotadmin)}`,
+        `المحظورين: ${s.banned.length}`,
         '',
         `أنا أدمن هنا: ${botAdmin ? 'نعم' : 'لأ — مش هقدر أمسح ولا أطرد'}`,
       ].join('\n')

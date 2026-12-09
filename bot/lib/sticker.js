@@ -179,7 +179,7 @@ function withPack(webp, pack, author, extra) {
  * صورة → استيكر WebP ٥١٢×٥١٢ بخلفية شفافة.
  * بيرجع { ok, buffer } أو { ok: false, error }.
  */
-async function imageToSticker(buffer, { pack, author, extra } = {}) {
+async function imageToSticker(buffer, { pack, author, extra, fit = 'contain', blur = 0, text = '' } = {}) {
   const lib = sharp();
   if (!lib) return { ok: false, error: 'مكتبة الصور (sharp) مش مسطبة على السيرفر — شغّل npm install.' };
   if (!buffer || !buffer.length) return { ok: false, error: 'مفيش صورة أشتغل عليها.' };
@@ -187,24 +187,86 @@ async function imageToSticker(buffer, { pack, author, extra } = {}) {
 
   let webp;
   try {
-    webp = await lib(buffer, { animated: false })
+    // fit = 'cover' بيقصّر من الأطراف عشان يملأ المربع، و'contain' بيسيب خلفية شفافة
+    let pipeline = lib(buffer, { animated: false })
       .rotate() // بنحترم اتجاه صورة الموبايل
-      .resize(SIDE, SIDE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-      .webp({ quality: 80 })
-      .toBuffer();
+      .resize(SIDE, SIDE, { fit, background: { r: 0, g: 0, b: 0, alpha: 0 } });
+    if (blur > 0) pipeline = pipeline.blur(Number(blur));
+    webp = await pipeline.webp({ quality: 80 }).toBuffer();
     // لو طلع أكبر من الحد بنعيد بجودة أقل
     if (webp.length > MAX_STICKER) {
-      webp = await lib(buffer, { animated: false })
+      let small = lib(buffer, { animated: false })
         .rotate()
-        .resize(SIDE, SIDE, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-        .webp({ quality: 50 })
-        .toBuffer();
+        .resize(SIDE, SIDE, { fit, background: { r: 0, g: 0, b: 0, alpha: 0 } });
+      if (blur > 0) small = small.blur(Number(blur));
+      webp = await small.webp({ quality: 50 }).toBuffer();
     }
   } catch {
     return { ok: false, error: 'مش قادر أقرا الصورة دي، جرّب صورة تانية.' };
   }
 
   if (webp.length > MAX_STICKER) return { ok: false, error: 'الصورة طلعت كبيرة على واتساب، جرّب صورة أبسط.' };
+
+  // نص على الصورة (بيتكتب بـ Pango جوه sharp، والخط اللي بيدعم العربي)
+  if (text) {
+    try {
+      const font = process.env.STICKER_FONT || 'sans';
+      webp = await lib(webp)
+        .composite([
+          {
+            input: {
+              text: { text: String(text).slice(0, 120), font: `${font} 40`, rgba: true, dpi: 96, align: 'center' },
+            },
+            gravity: 'south',
+          },
+        ])
+        .webp({ quality: 80 })
+        .toBuffer();
+    } catch (err) {
+      return { ok: false, error: `مش قادر أكتب النص: ${String(err.message || '').slice(0, 80)}` };
+    }
+  }
+
+  return { ok: true, buffer: withPack(webp, pack, author, extra) };
+}
+
+/**
+ * فيديو → استيكر متحرك (WebP متحرك ٥١٢×٥١٢، أول ٣ ثواني).
+ * محتاج ffmpeg على السيرفر.
+ */
+async function videoToSticker(buffer, { pack, author, extra, seconds = 3, fps = 10 } = {}) {
+  const sound = require('./soundsticker');
+  if (!sound.hasFfmpeg()) return { ok: false, error: 'محتاج ffmpeg على السيرفر عشان أحوّل الفيديو لاستيكر.' };
+  if (!buffer || !buffer.length) return { ok: false, error: 'مفيش فيديو أشتغل عليه.' };
+  const filter =
+    `fps=${fps},scale=${SIDE}:${SIDE}:force_original_aspect_ratio=decrease,` +
+    `pad=${SIDE}:${SIDE}:(ow-iw)/2:(oh-ih)/2:color=#00000000`;
+  let webp;
+  try {
+    const { stdout } = await sound.runFfmpeg(
+      ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seconds), '-vf', filter, '-loop', '0',
+       '-c:v', 'libwebp_anim', '-q:v', '60', '-f', 'webp', 'pipe:1'],
+      buffer
+    );
+    webp = stdout;
+  } catch (err) {
+    return { ok: false, error: `مش قادر أحوّل الفيديو: ${String(err.message || '').slice(0, 120)}` };
+  }
+  if (!webp || !webp.length) return { ok: false, error: 'الفيديو طلع فاضي.' };
+  if (webp.length > MAX_STICKER) {
+    // نقلل الجودة شوية لو عدّى الحد
+    try {
+      const { stdout } = await sound.runFfmpeg(
+        ['-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-t', String(seconds), '-vf', filter, '-loop', '0',
+         '-c:v', 'libwebp_anim', '-q:v', '35', '-f', 'webp', 'pipe:1'],
+        buffer
+      );
+      webp = stdout;
+    } catch {
+      /* بنكمل باللي معانا */
+    }
+  }
+  if (webp.length > MAX_STICKER) return { ok: false, error: 'الفيديو كبير على واتساب — جرّب فيديو أقصر.' };
   return { ok: true, buffer: withPack(webp, pack, author, extra) };
 }
 
@@ -257,6 +319,7 @@ module.exports = {
   mediaOf,
   downloadQuoted,
   imageToSticker,
+  videoToSticker,
   stickerToImage,
   withPack,
   packExif,

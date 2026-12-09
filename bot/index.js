@@ -17,11 +17,12 @@ const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = re
 const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
-const { PLANS, meetsPlan } = require('../lib/plans');
+const { PLANS, meetsPlan, limitForName } = require('../lib/plans');
 const forward = require('./lib/forward');
 const autoStatus = require('./lib/status');
 const guards = require('./lib/guards');
 const mediaCache = require('./lib/media-cache');
+const usage = require('./lib/usage');
 const soundSticker = require('./lib/soundsticker');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
@@ -531,6 +532,17 @@ async function start() {
               const tier = (PLANS[required] && PLANS[required].name) || 'الأعلى';
               reply(`الأمر ده في الخطة ${tier} — رقّي حسابك من الموقع الأول.`);
               continue;
+            }
+
+            // حد الاستخدام اليومي (التنزيلات مثلًا) — بيتقرأ من الخطة نفسها
+            if (command.quota) {
+              const cap = limitForName(planOf(session.id), command.quota);
+              const q = usage.check(session.id, command.quota, cap);
+              if (!q.allowed) {
+                reply(`خلصت حد التنزيل بتاع النهارده (${q.limit}) — بيرجع تاني بكرة، أو رقّي الخطة من الموقع.`);
+                continue;
+              }
+              usage.bump(session.id, command.quota);
             }
             await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt, dir, session, fromSelf });
           } catch (err) {

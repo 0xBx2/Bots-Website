@@ -318,6 +318,7 @@ module.exports = {
   ffmpeg,
   hasFfmpeg,
   toOpusOgg,
+  runFfmpeg: run,
   firstFrame,
   durationOf,
   downloadMessage,

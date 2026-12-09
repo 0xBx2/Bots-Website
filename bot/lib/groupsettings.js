@@ -26,6 +26,9 @@ const DEFAULTS = {
   filter: false,
   mute: false,
   warn: false,
+  antitag: false,
+  tagnotadmin: false,
+  banned: [],
   words: [],
   warnLimit: 3,
   warns: {},
@@ -59,6 +62,7 @@ function get(jid) {
     ...DEFAULTS,
     ...saved,
     words: Array.isArray(saved.words) ? saved.words.slice() : [],
+    banned: Array.isArray(saved.banned) ? saved.banned.slice() : [],
     warns: { ...(saved.warns || {}) },
   };
 }
@@ -103,6 +107,21 @@ function resetWarn(jid, user) {
   return patch(jid, { warns });
 }
 
+/** بيحظر عضو (بالرقم) — رسايله بتتشال من الجروب */
+function ban(jid, user) {
+  const clean = String(user || '').replace(/[^0-9]/g, '');
+  if (!clean) return get(jid);
+  const s = get(jid);
+  if (s.banned.includes(clean)) return s;
+  return patch(jid, { banned: [...s.banned, clean].slice(0, 500) });
+}
+
+function unban(jid, user) {
+  const clean = String(user || '').replace(/[^0-9]/g, '');
+  const s = get(jid);
+  return patch(jid, { banned: s.banned.filter((b) => b !== clean) });
+}
+
 function resetAllWarns(jid) {
   return patch(jid, { warns: {} });
 }
@@ -120,6 +139,8 @@ module.exports = {
   addWord,
   delWord,
   addWarn,
+  ban,
+  unban,
   resetWarn,
   resetAllWarns,
   resetCache,

@@ -291,7 +291,7 @@ function safeName(title, ext) {
 
 module.exports = {
   name: 'play',
-  aliases: ['اغنية', 'أغنية', 'song'],
+  aliases: ['اغنية', 'أغنية', 'song', 'mp3'],
   category: 'معلومات',
   description: 'بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت',
   detail:
@@ -301,6 +301,7 @@ module.exports = {
     'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
   usage: '.play [اسم الأغنية أو اللينك]',
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
+  quota: 'downloads',
   async run({ sock, msg, args, reply }) {
     const query = String(args.join(' ') || '').trim();
     if (!query) {

@@ -64,6 +64,17 @@ function isContact(message) {
   return !!(m.contactMessage || m.contactsArrayMessage);
 }
 
+/** كل الأعضاء اللي اتعمل لهم منشن في الرسالة */
+function mentionedOf(message) {
+  const m = unwrap(message);
+  const info =
+    (m.extendedTextMessage && m.extendedTextMessage.contextInfo) ||
+    (m.imageMessage && m.imageMessage.contextInfo) ||
+    (m.videoMessage && m.videoMessage.contextInfo) ||
+    null;
+  return (info && Array.isArray(info.mentionedJid) && info.mentionedJid) || [];
+}
+
 /** الرسالة دي «مسح رسالة»؟ وبيرجّع مفتاح الرسالة اللي اتمسحت */
 function revokeOf(message) {
   const m = unwrap(message);
@@ -154,7 +165,8 @@ async function intercept({ sock, msg, fromSelf }) {
   if (!jid.endsWith('@g.us')) return { skip: false };
 
   const s = settings.get(jid);
-  const anyGuard = s.antilink || s.antidelete || s.anticontact || s.filter || s.mute;
+  const anyGuard =
+    s.antilink || s.antidelete || s.anticontact || s.filter || s.mute || s.antitag || s.tagnotadmin || (s.banned && s.banned.length);
   if (!anyGuard) return { skip: false };
 
   const senderJid = bareJid((msg.key && (msg.key.participant || msg.key.participantAlt)) || '');
@@ -192,6 +204,47 @@ async function intercept({ sock, msg, fromSelf }) {
 
   // الأدمن مستثنى من المنع (إلا الطرد والتحذير مش بيتأثرو)
   const exempt = senderIsAdmin;
+
+  // الأعضاء المحظورين: أي رسالة منهم بتتشال
+  const senderNumber = userOf(senderJid);
+  if (s.banned && s.banned.includes(senderNumber)) {
+    if (botIsAdmin) {
+      try {
+        await removeMessage(sock, jid, msg.key);
+      } catch (err) {
+        console.log(`  (مش قادر أمسح رسالة محظور: ${err.message})`);
+      }
+    }
+    return { skip: true };
+  }
+
+  // المنشن الجماعي
+  const mentions = mentionedOf(msg.message);
+  if (s.antitag && !exempt && mentions.length >= 5) {
+    if (botIsAdmin) {
+      try {
+        await removeMessage(sock, jid, msg.key);
+      } catch (err) {
+        console.log(`  (مش قادر أمسح منشن جماعي: ${err.message})`);
+      }
+    } else {
+      await noticeNotAdmin(sock, jid, 'أمسح المنشن الجماعي');
+    }
+    return { skip: true };
+  }
+  // ممنوع أي منشن من غير الأدمن
+  if (s.tagnotadmin && !exempt && mentions.length >= 1) {
+    if (botIsAdmin) {
+      try {
+        await removeMessage(sock, jid, msg.key);
+      } catch (err) {
+        console.log(`  (مش قادر أمسح المنشن: ${err.message})`);
+      }
+    } else {
+      await noticeNotAdmin(sock, jid, 'أمسح المنشن');
+    }
+    return { skip: true };
+  }
 
   // جهات الاتصال
   if (s.anticontact && !exempt && isContact(msg.message)) {
@@ -292,4 +345,4 @@ function _reset() {
   noticeAt.clear();
 }
 
-module.exports = { intercept, applyWarn, textOf, isContact, revokeOf, unwrap, _reset };
+module.exports = { intercept, applyWarn, textOf, isContact, revokeOf, unwrap, mentionedOf, _reset };
