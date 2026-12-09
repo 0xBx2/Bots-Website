@@ -11,6 +11,27 @@ const commandsMeta = require('../lib/commands-meta');
 
 const BOT_PREFIX = process.env.BOT_PREFIX || '.';
 
+/** رقم واتساب بالصيغة الدولية من رقم محلي: 01203682703 → 201203682703 */
+function waDigits(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith('0')) return `20${digits.slice(1)}`;
+  return digits;
+}
+
+/**
+ * الدفع اليدوي (فودافون كاش + واتساب): كله من .env عشان يتغير من غير كود.
+ * السعر بيتشال لو مش رقم، ولو رقم فودافون كاش مش متظبط البلوك كله مش بيظهر.
+ */
+const PAY = {
+  vodafone: String(process.env.PAY_VODAFONE_CASH || '').trim(),
+  whatsapp: waDigits(process.env.PAY_WHATSAPP) || waDigits(process.env.PAY_VODAFONE_CASH),
+  price: /^\d+([.,]\d+)?$/.test(String(process.env.PAY_PRICE || '').trim())
+    ? String(process.env.PAY_PRICE).trim()
+    : '',
+};
+
 module.exports = function pagesRouter(ctx) {
   const router = express.Router();
 
@@ -42,7 +63,7 @@ module.exports = function pagesRouter(ctx) {
       title: 'الخطط — حَيدرة',
       description: 'خطة مجانية برقم واحد وخطة غير محدودة. مقارنة كاملة وأسئلة متكررة.',
       active: 'plans',
-      body: pages.plans({ user: res.locals.user }),
+      body: pages.plans({ user: res.locals.user, pay: PAY }),
     });
   });
 

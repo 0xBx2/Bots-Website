@@ -1915,3 +1915,19 @@ html.js [data-reveal].is-in {
 
 /* أزرار رأس لوحة التحكم */
 .dash-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- الدفع اليدوي في صفحة الخطط ---------- */
+.pay-box { max-width: 560px; margin-top: 26px; }
+.pay-title { font-size: 19px; margin: 8px 0 16px; }
+.pay-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.pay-label { min-width: 92px; font-size: 13px; color: var(--muted); }
+.pay-value { font-size: 18px; letter-spacing: 0.6px; color: var(--txt); }
+.pay-number { font-size: 20px; }
+.pay-cur { font-size: 13px; color: var(--muted); }
+.pay-line { margin: 18px 0 20px; font-size: 14px; line-height: 1.85; color: var(--txt-2); }
