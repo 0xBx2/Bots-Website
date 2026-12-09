@@ -83,11 +83,35 @@ async function start() {
   }
 
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState } = baileys;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion } = baileys;
 
   if (typeof makeWASocket !== 'function' || typeof useMultiFileAuthState !== 'function') {
     console.error('  haydraxbaileys مش مصدّرة makeWASocket/useMultiFileAuthState — الإصدار غلط');
     process.exit(1);
+  }
+
+  // إصدار واتساب ويب لازم يتجاب من واتساب: إصدار المكتبة الافتراضي قديم
+  // وواتساب بيرفض الاتصال بيه. بنجيبه مرة وبنعيد الجلب كل 6 ساعات.
+  const FALLBACK_VERSION = [2, 3000, 1058000251];
+  let waVersion = null;
+  let waVersionAt = 0;
+  async function latestVersion() {
+    if (waVersion && Date.now() - waVersionAt < 6 * 60 * 60 * 1000) return waVersion;
+    try {
+      const res = await fetchLatestBaileysVersion();
+      if (res && Array.isArray(res.version) && res.version.length === 3) {
+        waVersion = res.version;
+        waVersionAt = Date.now();
+        console.log(`  إصدار واتساب ويب: ${waVersion.join('.')}`);
+        return waVersion;
+      }
+      throw new Error('رد غير متوقع من fetchLatestBaileysVersion');
+    } catch (err) {
+      if (!waVersion) waVersion = FALLBACK_VERSION;
+      waVersionAt = 0;
+      console.warn(`  مش قادر أجيب آخر إصدار واتساب — هستخدم ${waVersion.join('.')}:`, err.message);
+      return waVersion;
+    }
   }
 
   /** خطة صاحب الرقم — الأوامر المدفوعة بتتحكم بيها. */
@@ -138,8 +162,10 @@ async function start() {
 
     try {
       const { state, saveCreds } = await useMultiFileAuthState(dir);
+      const version = await latestVersion();
       const sock = makeWASocket({
         auth: state,
+        version,
         printQRInTerminal: false,
         // واتساب بيرفض اسم نظام تشغيل مش معروف وقت الاقتران — خليها حقيقية
         browser: ['Ubuntu', 'Chrome', '22.04.4'],
