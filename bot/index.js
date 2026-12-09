@@ -17,6 +17,7 @@ const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = re
 const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
+const { PLANS, meetsPlan } = require('../lib/plans');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -55,6 +56,10 @@ function loadCommands() {
       continue;
     }
     if (!cmd || !cmd.name || typeof cmd.run !== 'function') continue;
+    // أمر بيعلن خطة مش موجودة: بيتحمّل عادي بس البوابة هتقفله وقت التنفيذ
+    if (cmd.plan && !PLANS[cmd.plan]) {
+      console.warn(`  ⚠ أمر ${cmd.name} بيطلب خطة مش معروفة (${cmd.plan}) — هيتقفل وقت التنفيذ`);
+    }
     map.set(cmd.name, cmd);
     // الأسماء البديلة لازم تكون مصفوفة — قيمة غلط في ملف أمر متكسرش تحميل الباقي
     const aliases = Array.isArray(cmd.aliases) ? cmd.aliases : [];
@@ -231,8 +236,6 @@ async function start() {
       console.log(`  ⏳ ${session.label} اتـربط لسه — هستنى ${Math.ceil(handoff / 1000)} ثانية لحد ما الموقع يسلّم`);
       await new Promise((resolve) => setTimeout(resolve, handoff));
     }
-    const ownerPlan = planOf(session.id);
-
     try {
       const { state, saveCreds } = await useMultiFileAuthState(dir);
       const version = await latestVersion();
@@ -420,11 +423,16 @@ async function start() {
                 return null;
               });
 
-          if (command.plan === 'unlimited' && ownerPlan !== 'unlimited') {
-            reply('الأمر ده في الخطة غير المحدودة — رقّي حسابك من الموقع الأول.');
-            continue;
-          }
           try {
+            // بوابة الخطة: بتتقرأ وقت الأمر نفسه، فتغييرها من /admin بيسري على
+            // الأمر اللي بعده على طول — من غير restart ولا إعادة اتصال.
+            // planOf بترجع free لو القراءة فشلت، فالخطأ بيقفل البوابة مش بيفتحها.
+            const required = command.plan || 'free';
+            if (required !== 'free' && !meetsPlan(planOf(session.id), required)) {
+              const tier = (PLANS[required] && PLANS[required].name) || 'الأعلى';
+              reply(`الأمر ده في الخطة ${tier} — رقّي حسابك من الموقع الأول.`);
+              continue;
+            }
             await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt, dir, session, fromSelf });
           } catch (err) {
             console.error('  خطأ في الأمر:', command.name, err.message);
