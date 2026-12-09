@@ -21,6 +21,8 @@ const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة ا�
 const ABOUT = {
   sdiag: 'Diagnose a sound sticker',
   resend: 'Resend a sound sticker as-is',
+  sdiff: 'Diff a real sound sticker vs ours',
+  sdump: 'Dump a sound sticker as base64',
   setgpp: 'Set group photo',
   staff: 'Group admins',
   topmembers: 'Most active members',
