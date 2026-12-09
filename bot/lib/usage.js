@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createWriter } = require('./atomicjson');
 
 function dataDir() {
   const dbFile = process.env.DB_FILE || path.join(__dirname, '..', '..', 'data', 'haydra.db');
@@ -35,12 +36,11 @@ function load() {
   return cache;
 }
 
+const writer = createWriter(() => FILE, () => load());
+
+/** الكتابة مؤجلة ثانية ومجمّعة (atomicjson) — الذاكرة هي المصدر دايمًا */
 function save() {
-  const db = load();
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2) + '\n');
-  fs.renameSync(tmp, FILE);
+  writer.schedule();
 }
 
 function keyOf(sessionId, name) {
@@ -75,6 +75,7 @@ function bump(sessionId, name) {
 
 /** للاختبارات */
 function resetCache() {
+  writer.flush();
   cache = null;
 }
 

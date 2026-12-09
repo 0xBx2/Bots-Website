@@ -9,6 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createWriter } = require('./atomicjson');
 
 /** مجلد data اللي فيه قاعدة البيانات */
 function dataDir() {
@@ -47,12 +48,11 @@ function load() {
   return cache;
 }
 
+const writer = createWriter(() => FILE, () => load());
+
+/** الكتابة مؤجلة ثانية ومجمّعة (atomicjson) — الذاكرة هي المصدر دايمًا */
 function save() {
-  const db = load();
-  fs.mkdirSync(path.dirname(FILE), { recursive: true });
-  const tmp = `${FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2) + '\n');
-  fs.renameSync(tmp, FILE);
+  writer.schedule();
 }
 
 /** إعدادات جروب كاملة (الافتراضي + اللي متحفظ) */
@@ -128,6 +128,7 @@ function resetAllWarns(jid) {
 
 /** للاختبارات: بيمسح الكاش عشان الملف يتقرا من جديد */
 function resetCache() {
+  writer.flush();
   cache = null;
 }
 
