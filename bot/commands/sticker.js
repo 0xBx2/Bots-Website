@@ -3,7 +3,7 @@
 const { quotedInfo, mediaOf, downloadQuoted, imageToSticker } = require('../lib/sticker');
 
 const DEFAULT_PACK = 'Haydra';
-const DEFAULT_AUTHOR = 'haydraxbot';
+const DEFAULT_AUTHOR = '0xBx2';
 
 /** "الباكدج | المؤلف" → { pack, author }، وأي جزء ناقص بياخد الافتراضي */
 function splitPack(text) {
@@ -23,7 +23,7 @@ module.exports = {
   description: 'يحوّل صورة لاستيكر باسم الباكدج اللي تختاره',
   detail:
     'رد على صورة واكتب .sticker. لو عايز اسم تاني للباكدج اكتبه بعده: .sticker باكدج حَيدرة | 0xBx2 — ' +
-    'من غير اسم بيفضل Haydra. التحويل بيحصل على السيرفر بمكتبة sharp، ومفيش أي خدمة خارجية. ' +
+    'من غير اسم بيفضل Haydra | 0xBx2. التحويل بيحصل على السيرفر بمكتبة sharp، ومفيش أي خدمة خارجية. ' +
     'الفيديو لاستيكر محتاج ffmpeg ومش مدعوم دلوقتي.',
   usage: '.sticker (رد على صورة) [الباكدج | المؤلف]',
   examples: ['.sticker', '.sticker باكدج حَيدرة | 0xBx2'],
