@@ -19,7 +19,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v13-lookup';
+const VERSION = 'v14-stest';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -235,11 +235,11 @@ function scanFields(buffer) {
       out.push({ field, wire, len, bytes: buffer.subarray(start, pos) });
     } else if (wire === 5) {
       if (pos + 4 > buffer.length) return out;
-      out.push({ field, wire, len: 4 });
+      out.push({ field, wire, len: 4, bytes: buffer.subarray(pos, pos + 4) });
       pos += 4;
     } else if (wire === 1) {
       if (pos + 8 > buffer.length) return out;
-      out.push({ field, wire, len: 8 });
+      out.push({ field, wire, len: 8, bytes: buffer.subarray(pos, pos + 8) });
       pos += 8;
     } else {
       return out;
@@ -535,6 +535,124 @@ function recallRawNewest() {
   return { id, bytes: rawStore.get(id) };
 }
 
+// ------------------------------------------------------ تبديل الميديا (تجارب)
+
+/**
+ * حقول «مرجع الرفع» في الاستيكر والصوت — الحقول اللي بتقول للموبايل الملف
+ * فين على السيرفر وإزاي يفكّه. دي بالظبط اللي بنبدّلها في تجارب .stest.
+ */
+const STICKER_MEDIA_FIELDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const AUDIO_MEDIA_FIELDS = [1, 2, 3, 4, 7, 8, 9, 10, 18, 19];
+
+/** خريطة الحقول: رقم الحقل → بايتاته زي ما هي (أول ظهور) */
+function fieldMap(bytes) {
+  const map = new Map();
+  for (const f of scanFields(bytes)) {
+    if (map.has(f.field)) continue;
+    if (f.wire === 0) map.set(f.field, varintField(f.field, f.value));
+    else if (f.bytes) map.set(f.field, Buffer.concat([tag(f.field, f.wire), varint(f.bytes.length), f.bytes]));
+  }
+  return map;
+}
+
+function pickFields(map, numbers) {
+  const out = new Map();
+  for (const n of numbers) if (map.has(n)) out.set(n, map.get(n));
+  return out;
+}
+
+/** بيعيد بناء رسالة خام زي ما هي، بس الحقول اللي في الخريطة بتتحط ببايتات غيرها */
+function rewriteFields(buffer, replacements) {
+  const out = [];
+  const used = new Set();
+  for (const f of scanFields(buffer)) {
+    const rep = replacements.get(f.field);
+    if (rep && !used.has(f.field)) {
+      used.add(f.field);
+      out.push(rep);
+      continue;
+    }
+    if (f.wire === 0) out.push(varintField(f.field, f.value));
+    else if (f.bytes) out.push(Buffer.concat([tag(f.field, f.wire), varint(f.bytes.length), f.bytes]));
+    else throw new Error(`حقل ${f.field} في الرسالة مش مفهوم.`);
+  }
+  for (const [field, rep] of replacements) {
+    if (rep && !used.has(field)) out.push(rep);
+  }
+  return Buffer.concat(out);
+}
+
+/** مستويات الرسالة الخام: الحقل ١٣٤ ← Message ← stickerMessage ← الصوت */
+function layersOf(raw) {
+  const top = scanFields(raw);
+  const wrapper = top.find((f) => f.field === 134 && f.wire === 2);
+  const inner = wrapper ? scanFields(wrapper.bytes).find((f) => f.field === 1 && f.wire === 2) : null;
+  const sticker = inner ? scanFields(inner.bytes).find((f) => f.field === 26 && f.wire === 2) : null;
+  const stickerFields = sticker ? scanFields(sticker.bytes) : [];
+  const audio = stickerFields.find((f) => f.field === 26 && f.wire === 2) || null;
+  return { wrapper, inner, sticker, stickerFields, audio };
+}
+
+/** مرجع ميديا الاستيكر والصوت في رسالة خام (اللي إحنا رفعناه أو اللي وصلنا) */
+function mediaRefsOf(raw) {
+  const layers = layersOf(raw);
+  if (!layers.sticker) return null;
+  return {
+    sticker: pickFields(fieldMap(layers.sticker.bytes), STICKER_MEDIA_FIELDS),
+    audio: layers.audio ? pickFields(fieldMap(layers.audio.bytes), AUDIO_MEDIA_FIELDS) : new Map(),
+  };
+}
+
+/**
+ * بياخد بايتات استيكر بصوت حقيقي، وبيبدّل مرجع ميديا الاستيكر و/أو الصوت
+ * بمرجع بتاعنا — وباقي الرسالة زي ما هي بالحرف.
+ * { sticker, audio } = خرائط من mediaRefsOf، وأي واحدة null معناها «سيبها زي ما هي».
+ */
+function swapMedia(raw, { sticker, audio } = {}) {
+  const layers = layersOf(raw);
+  if (!layers.sticker) return { ok: false, error: 'الرسالة المحفوظة مش فيها استيكر بصوت.' };
+  if (!layers.audio) return { ok: false, error: 'الرسالة المحفوظة مش فيها صوت جوه الاستيكر.' };
+
+  const stickerMap = sticker || new Map();
+  const audioMap = audio || new Map();
+  if (sticker && !stickerMap.size) return { ok: false, error: 'مفيش مرجع ميديا استيكر عندنا نبدّله.' };
+  if (audio && !audioMap.size) return { ok: false, error: 'مفيش مرجع ميديا صوت عندنا نبدّله.' };
+
+  const stickerBytes = rewriteFields(layers.sticker.bytes, stickerMap);
+  const audioBytes = rewriteFields(layers.audio.bytes, audioMap);
+  const stickerWithAudio = rewriteFields(stickerBytes, new Map([[26, bytesField(26, audioBytes)]]));
+  const innerBytes = rewriteFields(layers.inner.bytes, new Map([[26, bytesField(26, stickerWithAudio)]]));
+  const envelope = bytesField(1, innerBytes);
+  const out = rewriteFields(raw, new Map([[134, bytesField(134, envelope)]]));
+  return { ok: true, raw: out, stickerBytes: stickerWithAudio, audioBytes };
+}
+
+// ------------------------------------------------------------ نتايج التجارب
+
+const TEST_FILE = path.join(__dirname, '..', '..', 'data', 'stest.json');
+
+/** نتيجة تجربة .stest — عشان .sdiff يعرضها */
+function saveTest(name, result) {
+  try {
+    const all = recallTests();
+    all[String(name).toUpperCase()] = { at: Date.now(), ...result };
+    fs.mkdirSync(path.dirname(TEST_FILE), { recursive: true });
+    fs.writeFileSync(TEST_FILE, JSON.stringify(all));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function recallTests() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(TEST_FILE, 'utf8'));
+    return saved && typeof saved === 'object' ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
 // ------------------------------------------------------------------ آخر إرسال
 
 /**
@@ -679,6 +797,15 @@ module.exports = {
   rememberIncoming,
   recallRaw,
   recallRawNewest,
+  STICKER_MEDIA_FIELDS,
+  AUDIO_MEDIA_FIELDS,
+  fieldMap,
+  rewriteFields,
+  layersOf,
+  mediaRefsOf,
+  swapMedia,
+  saveTest,
+  recallTests,
   saveOutgoing,
   recallOutgoing,
   rawOf,

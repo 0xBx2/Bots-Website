@@ -183,6 +183,23 @@ async function summary({ msg }) {
   lines.push(mediaLine('صوت الحقيقي', real.audioMessage, true));
   lines.push(mediaLine('صوت بتاعنا', ours.audioMessage, true));
 
+  // نتايج تجارب .stest: إيه اللي اتبعت فعلًا في كل تجربة، بمرجع الميديا بتاعها
+  const tests = sound.recallTests();
+  const done = ['A', 'B', 'C'].filter((key) => tests[key]);
+  if (done.length) {
+    lines.push('  تجارب .stest:');
+    for (const key of done) {
+      const test = tests[key];
+      const when = test.at ? new Date(test.at).toLocaleTimeString('en-GB', { hour12: false }) : '؟';
+      lines.push(`    ${key} (${when}) ${test.ok ? 'اتبعت' : 'فشل'}: ${test.note || '-'}`);
+      if (test.bytes) {
+        const variant = structureOf(proto, Buffer.from(test.bytes, 'base64'));
+        if (variant.sticker) lines.push(mediaLine(`      استيكر ${key}`, variant.sticker, false));
+        if (variant.audioMessage) lines.push(mediaLine(`      صوت ${key}`, variant.audioMessage, true));
+      }
+    }
+  }
+
   return lines;
 }
 
