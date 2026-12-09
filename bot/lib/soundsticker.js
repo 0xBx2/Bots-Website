@@ -17,7 +17,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v3-swap';
+const VERSION = 'v4-prepare';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -362,66 +362,6 @@ async function downloadMessage(sock, message) {
   return download(message, 'buffer', {}, { reuploadRequest: sock.updateMediaMessage, logger: quietLogger });
 }
 
-/**
- * بنجهّز الميديا ونرفعها ونبني الرسالة بإيدينا بدل prepareWAMessageMedia.
- *
- * السبب: prepareWAMessageMedia بتدور على نوع الميديا من مفاتيح الكائن، ولو
- * نسخة المكتبة اللي على السيرفر مختلفة بترمي "Invalid media type" من غير ما
- * تقول أي ميديا اللي زعلانة منها. هنا كل خطوة ليها رسالة واضحة.
- */
-async function uploadMediaMessage(baileys, sock, { kind, buffer, mimetype, extra } = {}) {
-  if (!buffer || !buffer.length) throw new Error('مفيش ميديا أرفعها.');
-  const encryptedStream = baileys && baileys.encryptedStream;
-  const proto = baileys && baileys.proto;
-  const upload =
-    typeof sock.waUploadToServer === 'function'
-      ? sock.waUploadToServer
-      : typeof sock.uploadMedia === 'function'
-        ? sock.uploadMedia.bind(sock)
-        : null;
-  if (!upload) throw new Error('نسخة المكتبة مفيهاش دالة رفع ميديا (uploadMedia/waUploadToServer).');
-  if (typeof encryptedStream !== 'function') throw new Error('نسخة المكتبة مفيهاش encryptedStream.');
-
-  const Message = proto && proto.Message;
-  const Type = Message && (kind === 'sticker' ? Message.StickerMessage : kind === 'audio' ? Message.AudioMessage : null);
-  if (!Type || typeof Type.fromObject !== 'function') throw new Error(`نسخة المكتبة مفيهاش نوع ${kind} في البروتوكول.`);
-
-  let enc;
-  try {
-    enc = await encryptedStream(buffer, kind, { logger: quietLogger, saveOriginalFileIfRequired: false, opts: { sock } });
-  } catch (err) {
-    throw new Error(`تجهيز الملف فشل: ${String(err && err.message).slice(0, 120)}`);
-  }
-
-  let uploaded;
-  try {
-    uploaded = await upload(enc.encFilePath, {
-      fileEncSha256B64: enc.fileEncSha256.toString('base64'),
-      mediaType: kind,
-      timeoutMs: 60 * 1000,
-    });
-  } catch (err) {
-    throw new Error(`رفع الملف فشل: ${String(err && err.message).slice(0, 120)}`);
-  } finally {
-    fs.promises.unlink(enc.encFilePath).catch(() => {});
-  }
-
-  const mediaUrl = uploaded && (uploaded.mediaUrl || uploaded.url);
-  const directPath = uploaded && uploaded.directPath;
-  if (!mediaUrl || !directPath) throw new Error('الرفع رجع من غير رابط ميديا.');
-
-  return Type.fromObject({
-    url: mediaUrl,
-    directPath,
-    mediaKey: enc.mediaKey,
-    fileSha256: enc.fileSha256,
-    fileEncSha256: enc.fileEncSha256,
-    fileLength: enc.fileLength,
-    ...(mimetype ? { mimetype } : {}),
-    ...(extra || {}),
-  });
-}
-
 /** استيكر + صوت → رسالة واحدة جاهزة للإرسال */
 async function buildSoundSticker(proto, { stickerMessage, audioMessage }) {
   installHooks(proto);
@@ -457,7 +397,6 @@ module.exports = {
   buildEnvelope,
   readEnvelope,
   buildSoundSticker,
-  uploadMediaMessage,
   soundHash,
   scanField,
 };

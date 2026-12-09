@@ -112,22 +112,40 @@ module.exports = {
       if (!proto) throw new Error('المكتبة مش مصدّرة proto.');
       sound.installHooks(proto);
 
-      // بنرفع الاتنين بإيدينا بدل prepareWAMessageMedia عشان ما نقعش في
-      // "Invalid media type" بتاعتها، وكل خطوة ليها رسالة واضحة لو فشلت
-      const stickerMessage = await sound.uploadMediaMessage(baileys, sock, {
-        kind: 'sticker',
-        buffer: sticker.buffer,
-        mimetype: 'image/webp',
-        extra: { isAnimated: false, stickerSentTs: Date.now() },
-      });
-      const audioMessage = await sound.uploadMediaMessage(baileys, sock, {
-        kind: 'audio',
-        buffer: ogg.buffer,
-        mimetype: sound.AUDIO_MIME,
-        extra: { ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
-      });
+      // بنجهّز الميديا بنفس دالة المكتبة اللي أي استيكر عادي بيمشي عليها،
+      // لأنها بتحط مع الاستيكر mediaKeyTimestamp و width و height — من غيرهم
+      // الموبايل بيقول "Couldn't download sticker" ومش بيعرف ينزّله.
+      const prepare = baileys.prepareWAMessageMedia;
+      const upload =
+        typeof sock.waUploadToServer === 'function'
+          ? sock.waUploadToServer
+          : typeof sock.uploadMedia === 'function'
+            ? sock.uploadMedia.bind(sock)
+            : null;
+      if (typeof prepare !== 'function' || !upload) {
+        reply('نسخة المكتبة اللي على السيرفر ناقصة (prepareWAMessageMedia أو دالة الرفع)، فاستيكر الصوت مش هيشتغل عليها. باقي الاستيكرات شغالة عادي.');
+        return;
+      }
+      const uploadOptions = { upload, logger: quiet, jid, mediaUploadTimeoutMs: 60 * 1000 };
+      const visual = await prepare(
+        { sticker: sticker.buffer, isAnimated: true, width: 512, height: 512, mimetype: 'image/webp' },
+        uploadOptions
+      );
+      const audioMedia = await prepare(
+        { audio: ogg.buffer, mimetype: sound.AUDIO_MIME, ptt: false, seconds: Math.max(1, Math.round(ogg.seconds)) },
+        uploadOptions
+      );
+      if (!visual || !visual.stickerMessage || !audioMedia || !audioMedia.audioMessage) {
+        reply('مش قادر أجهّز الميديا — الاستيكر أو الصوت ما اترفعوش صح. جرّب تاني.');
+        return;
+      }
+      visual.stickerMessage.isAnimated = true;
+      visual.stickerMessage.stickerSentTs = Date.now();
 
-      const built = await sound.buildSoundSticker(proto, { stickerMessage, audioMessage });
+      const built = await sound.buildSoundSticker(proto, {
+        stickerMessage: visual.stickerMessage,
+        audioMessage: audioMedia.audioMessage,
+      });
 
       // sendMessage بتمشي على generateWAMessageContent اللي بتصنّف الرسالة من
       // مفاتيحها، وأي شكل مش عارفه بترمي "Invalid media type". فبنبعت من
