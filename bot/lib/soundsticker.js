@@ -17,7 +17,7 @@ const { execFile } = require('child_process');
 const fs = require('fs');
 
 // نسخة كود استيكر الصوت — بتتطبع في اللوج عشان نعرف اللي شغال على السيرفر
-const VERSION = 'v4-prepare';
+const VERSION = 'v5-sdiag';
 
 const MAX_AUDIO = 950 * 1024; // حد واتساب للصوت جوه الاستيكر
 const SIDE = 512;
@@ -151,6 +151,67 @@ function varint(value) {
 const tag = (field, wire) => varint((field << 3) | wire);
 const varintField = (field, value) => Buffer.concat([tag(field, 0), varint(value)]);
 const bytesField = (field, payload) => Buffer.concat([tag(field, 2), varint(payload.length), payload]);
+
+/**
+ * كل الحقول اللي في رسالة protobuf خام: الرقم والنوع والطول.
+ * مستخدمة في أمر التشخيص .sdiag عشان نشوف الحقول الغريبة اللي البروتوكول عندنا مش عارفه.
+ */
+function scanFields(buffer) {
+  const out = [];
+  if (!buffer || !buffer.length) return out;
+  let pos = 0;
+  while (pos < buffer.length) {
+    let shift = 0;
+    let key = 0;
+    let byte;
+    do {
+      if (pos >= buffer.length) return out;
+      byte = buffer[pos];
+      pos += 1;
+      key += (byte & 0x7f) * 2 ** shift;
+      shift += 7;
+    } while (byte & 0x80);
+    const field = Math.floor(key / 8);
+    const wire = key & 7;
+    if (wire === 0) {
+      let value = 0;
+      let scale = 1;
+      do {
+        if (pos >= buffer.length) return out;
+        byte = buffer[pos];
+        pos += 1;
+        value += (byte & 0x7f) * scale;
+        scale *= 128;
+      } while (byte & 0x80);
+      out.push({ field, wire, value });
+    } else if (wire === 2) {
+      let len = 0;
+      shift = 0;
+      do {
+        if (pos >= buffer.length) return out;
+        byte = buffer[pos];
+        pos += 1;
+        len += (byte & 0x7f) * 2 ** shift;
+        shift += 7;
+      } while (byte & 0x80);
+      const start = pos;
+      pos += len;
+      if (pos > buffer.length) return out;
+      out.push({ field, wire, len, bytes: buffer.subarray(start, pos) });
+    } else if (wire === 5) {
+      if (pos + 4 > buffer.length) return out;
+      out.push({ field, wire, len: 4 });
+      pos += 4;
+    } else if (wire === 1) {
+      if (pos + 8 > buffer.length) return out;
+      out.push({ field, wire, len: 8 });
+      pos += 8;
+    } else {
+      return out;
+    }
+  }
+  return out;
+}
 
 /** بيدوّر على حقل معيّن في رسالة protobuf خام ويرجّع بياناته */
 function scanField(buffer, wanted) {
@@ -330,10 +391,33 @@ function installHooks(proto) {
   proto.Message.decode = function decode(buffer, length) {
     const message = originalDecode.call(this, buffer, length);
     try {
+      const view = buffer && buffer.length !== undefined ? buffer : null;
+      if (view) {
+        // بنسيب قائمة حقول الرسالة الخام عشان أمر .sdiag يعرضها
+        message.__fields = scanFields(length === undefined ? view : view.subarray(0, length));
+        const stickerField = message.__fields.find((f) => f.field === 26 && f.wire === 2);
+        if (stickerField && message.stickerMessage) {
+          message.stickerMessage.__fields = scanFields(stickerField.bytes);
+          const audioField = message.stickerMessage.__fields.find((f) => f.field === 26 && f.wire === 2);
+          if (audioField && message.stickerMessage.audioMessage) {
+            message.stickerMessage.audioMessage.__fields = scanFields(audioField.bytes);
+          }
+        }
+      }
       const found = scanField(buffer, 134);
       if (found && found.value) {
         const envelope = readEnvelope(proto, found.value);
-        if (envelope) message.audioStickerMessage = envelope;
+        if (envelope) {
+          message.audioStickerMessage = envelope;
+          const inner = envelope.message && envelope.message.stickerMessage;
+          if (inner) {
+            const innerField = scanField(found.value, 1);
+            const msgField = innerField ? scanField(innerField.value, 26) : null;
+            if (msgField) inner.__fields = scanFields(msgField.value);
+            const audioField = msgField ? scanField(msgField.value, 26) : null;
+            if (audioField && inner.audioMessage) inner.audioMessage.__fields = scanFields(audioField.value);
+          }
+        }
       }
     } catch {
       /* لو الحقل مش مفهوم نسيب الرسالة زي ما هي */
@@ -399,4 +483,5 @@ module.exports = {
   buildSoundSticker,
   soundHash,
   scanField,
+  scanFields,
 };

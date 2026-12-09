@@ -19,6 +19,7 @@ const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة ا�
 // وصف إنجليزي قصير لكل أمر. الأمر اللي مش هنا بيظهر باسمه لوحده،
 // ولو وصفه في ملفه إنجليزي أصلاً بياخده منه.
 const ABOUT = {
+  sdiag: 'Diagnose a sound sticker',
   setgpp: 'Set group photo',
   staff: 'Group admins',
   topmembers: 'Most active members',
