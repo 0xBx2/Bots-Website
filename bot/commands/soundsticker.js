@@ -193,7 +193,10 @@ module.exports = {
       } finally {
         if (typeof built.release === 'function') built.release();
       }
-      reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊 · ${sound.VERSION}`);
+      // بنقول المسار اللي اتبنى بيه: الفيديو بيتحول بـ ffmpeg، والصورة بـ sharp،
+      // والباكدج بيتكتب بإيدينا (مش محتاجين node-webpmux في المسار ده)
+      const via = imageKind === 'video' ? 'فيديو+ffmpeg' : 'صورة+sharp';
+      reply(`تم — استيكر بصوت ${ogg.seconds.toFixed(1)} ثانية 🔊 · ${via} · ${sound.VERSION}`);
     } catch (err) {
       reply(`مش قادر أبعت الاستيكر: ${String(err.message || '').slice(0, 120)}`);
     }

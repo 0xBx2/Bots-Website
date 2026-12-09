@@ -291,16 +291,29 @@ const MAX_TAKE = 1024 * 1024;
 
 /**
  * استيكر WebP موجود → نفس الاستيكر باسم باكدج ومؤلف جداد.
- * بنستخدم node-webpmux عشان تكتب chunk الـ EXIF صح وتصلّح أعلام VP8X.
+ * بنستخدم node-webpmux لو مسطبة (بتكتب chunk الـ EXIF وتصلّح أعلام VP8X)،
+ * ولو مش مسطبة بنكتب الـ EXIF بإيدينا بنفس withPack — نفس النتيجة من غير
+ * ما الأمر يفشل على سيرفر ناقص مكتبة.
  */
 async function retake(buffer, { pack, author } = {}) {
-  const lib = webpmux();
-  if (!lib) return { ok: false, error: 'محتاج مكتبة node-webpmux على السيرفر — شغّل npm install.' };
   if (!buffer || buffer.length < 12) return { ok: false, error: 'الملف فاضي — ابعت استيكر تاني.' };
   if (buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WEBP') {
     return { ok: false, error: 'ده مش استيكر WebP — الأمر ده بيشتغل على استيكرات واتساب بس.' };
   }
   if (buffer.length > MAX_TAKE) return { ok: false, error: 'الاستيكر أكبر من حد واتساب (١ ميجا).' };
+
+  const lib = webpmux();
+  if (!lib) {
+    // مفيش webpmux على السيرفر: بنكتب الـ EXIF بإيدينا زي withPack بالظبط
+    try {
+      const out = withPack(buffer, pack, author);
+      if (!out || !out.length) return { ok: false, error: 'مش قادر أكتب الاسم جوه الاستيكر.' };
+      if (out.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
+      return { ok: true, buffer: out, via: 'بدون webpmux' };
+    } catch (err) {
+      return { ok: false, error: `مش قادر أعدّل الاستيكر: ${String(err.message || '').slice(0, 80)}` };
+    }
+  }
 
   try {
     const img = new lib.Image();
@@ -309,7 +322,7 @@ async function retake(buffer, { pack, author } = {}) {
     const out = await img.save(null);
     if (!out || !out.length) return { ok: false, error: 'مش قادر أكتب الاسم جوه الاستيكر.' };
     if (out.length > MAX_TAKE) return { ok: false, error: 'الاستيكر طلع أكبر من حد واتساب بعد التعديل.' };
-    return { ok: true, buffer: out };
+    return { ok: true, buffer: out, via: 'webpmux' };
   } catch (err) {
     return { ok: false, error: `مش قادر أعدّل الاستيكر: ${err.message}` };
   }
