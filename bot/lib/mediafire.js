@@ -6,6 +6,7 @@
  */
 
 const https = require('https');
+const { isHostAllowed } = require('./hosts');
 
 const MAX_BYTES = 60 * 1024 * 1024;
 const UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
@@ -54,7 +55,9 @@ function toBuffer(res, limit = MAX_BYTES) {
 
 /** بيرجع { ok, buffer, fileName } أو { ok:false, error } */
 async function downloadMediafire(url) {
-  if (!/mediafire\.com\//i.test(String(url))) return { ok: false, error: 'ده مش لينك ميديافاير.' };
+  // اللينك نفسه لازم يكون على ميديافاير بالظبط (أو subdomain منه) —
+  // مش أي لينك فيه كلمة mediafire.com في النص
+  if (!isHostAllowed(url, ['mediafire.com'])) return { ok: false, error: 'ده مش لينك ميديافاير.' };
   let page;
   try {
     const res = await fetchUrl(url);
@@ -69,9 +72,15 @@ async function downloadMediafire(url) {
     (/id="downloadButton"[^>]*aria-label="Download file ([^"]+)"/i.exec(page) || [])[1] ||
     'mediafire-file';
   if (!direct) return { ok: false, error: 'الملف مش متاح للتنزيل (ممكن يكون اتمسح أو اللينك غلط).' };
+  // لينك التنزيل نفسه كمان لازم يكون على ميديافاير —
+  // الصفحة يتيمه تقدر تحط أي لينك، وده كان ممكن يودّينا على عنوان داخلي
+  const directUrl = String(direct[1]).replace(/&amp;/g, '&');
+  if (!isHostAllowed(directUrl, ['mediafire.com'])) {
+    return { ok: false, error: 'الملف مش متاح للتنزيل (لينك التنزيل مش على ميديافاير).' };
+  }
 
   try {
-    const fileRes = await fetchUrl(direct[1].replace(/&amp;/g, '&'));
+    const fileRes = await fetchUrl(directUrl);
     const buffer = await toBuffer(fileRes);
     return { ok: true, buffer, fileName: String(fileName).trim().slice(0, 80) };
   } catch (err) {

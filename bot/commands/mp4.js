@@ -8,6 +8,7 @@
 
 const { downloadVideo } = require('../lib/ytdlp');
 const { startWait } = require('../lib/wait');
+const { isHostAllowed } = require('../lib/hosts');
 
 module.exports = {
   name: 'mp4',
@@ -24,6 +25,11 @@ module.exports = {
     const query = String((args || []).join(' ')).trim();
     if (!query) {
       reply('اكتب اسم الفيديو أو اللينك: .mp4 funny cats');
+      return;
+    }
+    // لو كتب لينك: لازم يكون من موقع مدعوم (مش أي عنوان داخلي)
+    if (/^https?:\/\//i.test(query) && !isHostAllowed(query)) {
+      reply('اللينك ده مش من المواقع المدعومة: يوتيوب، تيك توك، فيسبوك، إنستجرام، تويتر.');
       return;
     }
     // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الملف يتبعت، وبيتشال لو فشلنا

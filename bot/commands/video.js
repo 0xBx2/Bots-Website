@@ -2,6 +2,7 @@
 
 const { downloadVideo } = require('../lib/ytdlp');
 const { startWait } = require('../lib/wait');
+const { isHostAllowed } = require('../lib/hosts');
 
 module.exports = {
   name: 'video',
@@ -20,6 +21,9 @@ module.exports = {
     const url = String((args && args[0]) || '').trim();
     if (!/^https?:\/\//i.test(url)) {
       return reply('ابعت لينك الفيديو بعد الأمر، مثال: .video https://youtu.be/xxxxxxx');
+    }
+    if (!isHostAllowed(url)) {
+      return reply('اللينك ده مش من المواقع المدعومة: يوتيوب، تيك توك، فيسبوك، إنستجرام، تويتر.');
     }
     // ⏳ على رسالة المستخدم بدل نص الانتظار — بيتحوّل ✅ لما الملف يتبعت، وبيتشال لو فشلنا
     const wait = await startWait(sock, msg);

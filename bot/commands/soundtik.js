@@ -15,6 +15,7 @@ const { spawn } = require('child_process');
 
 const { findEngine } = require('../lib/ytdlp');
 const { startWait } = require('../lib/wait');
+const { isHostAllowed, DOWNLOAD_HOSTS } = require('../lib/hosts');
 const sound = require('../lib/soundsticker');
 
 const MAX_AUDIO = 16 * 1024 * 1024; // حد واتساب للصوت
@@ -24,7 +25,9 @@ const DOWNLOAD_TIMEOUT = 150 * 1000;
 const COMMON = ['--no-playlist', '--no-warnings', '--no-progress', '--no-cache-dir', '--socket-timeout', '20', '--retries', '2'];
 
 // تيك توك بس: الدومين أو أي subdomain منه (vt.tiktok.com وvm.tiktok.com)
-const TIKTOK = /^https?:\/\/([a-z0-9-]+\.)*tiktok\.com\//i;
+// المقارنة على الـ hostname نفسه، مش على نص اللينك
+// قايمة المواقع المسموحة هي نفس قايمة التنزيل عشان اللينكات اللي كانت شغالة
+// (يوتيوب وساوند كلاود) تفضل شغالة — اللي اتقفل هو أي لينك تاني أو أي IP داخلي.
 
 /** تشغيل الأداة وانتظار النتيجة */
 function run(bin, args, timeout) {
@@ -183,8 +186,8 @@ module.exports = {
       reply('ابعت لينك تيك توك بعد الأمر.\nمثال: .soundtik https://vt.tiktok.com/ZSxxxxx/');
       return;
     }
-    if (!TIKTOK.test(link)) {
-      reply('ده مش لينك تيك توك. الأمر ده بياخد لينك تيك توك بس.');
+    if (!isHostAllowed(link, DOWNLOAD_HOSTS)) {
+      reply('اللينك ده مش من المواقع المدعومة. الأمر بياخد تيك توك أو يوتيوب أو ساوند كلاود.');
       return;
     }
 

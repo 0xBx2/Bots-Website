@@ -16,6 +16,7 @@ const path = require('path');
 const https = require('https');
 const { spawn, spawnSync } = require('child_process');
 const { startWait } = require('../lib/wait');
+const { isHostAllowed } = require('../lib/hosts');
 
 const MAX_AUDIO = 16 * 1024 * 1024; // حد واتساب للصوت
 const MAX_POSTER = 6 * 1024 * 1024;
@@ -325,6 +326,12 @@ module.exports = {
         }
       }
 
+      // اللينك لازم يكون من موقع مدعوم — أي عنوان تاني (داخلي مثلًا) مش بيتبعت للأداة
+      if (isUrl(query) && !isHostAllowed(query)) {
+        reply('اللينك ده مش من المواقع المدعومة. الأمر بياخد يوتيوب أو ساوند كلاود، أو اكتب اسم الأغنية.');
+        return;
+      }
+
       // لينك زي ما هو، أو بحث: يوتيوب الأول وبعدها ساوند كلاود
       const targets = isUrl(query) ? [query] : [`ytsearch1:${query}`, `scsearch1:${query}`];
       let meta = null;
@@ -384,7 +391,7 @@ module.exports = {
           await send({
             document: audio.stdout,
             mimetype: 'application/octet-stream',
-            fileName: safeName(title, ext),
+            fileName: safeName(meta.title || 'song', ext),
           });
         }
       await wait.ok();
