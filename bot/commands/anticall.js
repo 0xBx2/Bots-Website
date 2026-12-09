@@ -3,6 +3,7 @@
 /** .anticall — يرفض أي مكالمة جاية على الرقم */
 
 const prefs = require('../lib/prefs');
+const { requireOwner } = require('../lib/owner-guard');
 
 module.exports = {
   name: 'anticall',
@@ -12,7 +13,9 @@ module.exports = {
   detail: 'لما يتفتح، أي مكالمة جاية على الرقم البوت يرفضها على طول ويبعت رسالة للمتصل.',
   usage: '.anticall on / .anticall off',
   examples: ['.anticall on'],
-  async run({ sock, msg, reply, args, session }) {
+  async run({ sock, msg, reply, args, session, fromSelf }) {
+    // رفض المكالمات لصاحب الرقم بس — أي حد تاني ياخد رد عام
+    if (!requireOwner({ fromSelf }, reply)) return;
     const action = String((args && args[0]) || '').toLowerCase();
     const sid = session && session.id;
     const now = prefs.get(sid);

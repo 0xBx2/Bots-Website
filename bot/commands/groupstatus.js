@@ -5,6 +5,7 @@
  */
 
 const { groupGuard } = require('../lib/group');
+const { requireOwner } = require('../lib/owner-guard');
 const { quotedInfo, mediaOf, downloadQuoted } = require('../lib/sticker');
 
 module.exports = {
@@ -13,10 +14,13 @@ module.exports = {
   category: 'إدارة الجروبات',
   description: 'ينشر ميديا على الحالة لأعضاء الجروب',
   detail:
-    'رد على صورة أو فيديو واكتب .groupstatus — البوت بينشرها على حالته وبتوصل لأعضاء الجروب. لازم أكون أدمن.',
+    'رد على صورة أو فيديو واكتب .groupstatus — البوت بينشرها على حالته وبتوصل لأعضاء الجروب. لازم أكون أدمن. ' +
+    'الأمر ده لصاحب الرقم بس.',
   usage: '.groupstatus (رد على صورة أو فيديو)',
   examples: ['.groupstatus'],
   async run({ sock, msg, reply, fromSelf }) {
+    // النشر على الحالة لصاحب الرقم بس — أي أدمن جروب ما ينفعش ينشر على حالته
+    if (!requireOwner({ fromSelf }, reply)) return;
     const g = await groupGuard({ sock, msg, reply, fromSelf });
     if (!g) return;
     const quoted = quotedInfo(msg);

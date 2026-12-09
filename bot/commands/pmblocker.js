@@ -3,6 +3,7 @@
 /** .pmblocker — يمنع الخاص: أي حد يبعت للرقم في الخاص بياخد رد واحد وخلاص */
 
 const prefs = require('../lib/prefs');
+const { requireOwner } = require('../lib/owner-guard');
 
 module.exports = {
   name: 'pmblocker',
@@ -12,7 +13,9 @@ module.exports = {
   detail: 'لما يتفتح، أي حد يبعت للرقم في الخاص بياخد رسالة إن الكلام في الجروبات بس، والبوت مش بيرد عليه تاني.',
   usage: '.pmblocker on / .pmblocker off',
   examples: ['.pmblocker on'],
-  async run({ sock, msg, reply, args, session }) {
+  async run({ sock, msg, reply, args, session, fromSelf }) {
+    // منع الخاص لصاحب الرقم بس — أي حد تاني ياخد رد عام
+    if (!requireOwner({ fromSelf }, reply)) return;
     const action = String((args && args[0]) || '').toLowerCase();
     const sid = session && session.id;
     const now = prefs.get(sid);

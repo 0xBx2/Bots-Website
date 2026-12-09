@@ -3,6 +3,7 @@
 /** .setwm — العلامة المائية اللي بتظهر في كروت الاقتباس */
 
 const prefs = require('../lib/prefs');
+const { requireOwner } = require('../lib/owner-guard');
 
 // كلمات بتشيل العلامة خالص — الراسم بيتخطاها لو فاضية
 const OFF = ['off', 'none', 'قفل', 'ايقاف', 'إيقاف'];
@@ -17,7 +18,9 @@ module.exports = {
     'العلامة بتظهر في كروت .q وفي استيكر النص .attp.',
   usage: '.setwm النص / .setwm off / .setwm reset',
   examples: ['.setwm @0xBx2', '.setwm off', '.setwm reset'],
-  async run({ sock, msg, reply, args, session }) {
+  async run({ sock, msg, reply, args, session, fromSelf }) {
+    // العلامة بتتغيّر لصاحب الرقم بس — أي حد تاني ياخد رد عام
+    if (!requireOwner({ fromSelf }, reply)) return;
     const text = String((args || []).join(' ')).trim();
     const sid = session && session.id;
     const current = prefs.get(sid).watermark;

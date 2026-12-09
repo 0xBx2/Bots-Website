@@ -3,6 +3,7 @@
 /** .prefix — يغيّر بادئة الأوامر للجلسة دي */
 
 const prefs = require('../lib/prefs');
+const { requireOwner } = require('../lib/owner-guard');
 
 module.exports = {
   name: 'prefix',
@@ -12,7 +13,9 @@ module.exports = {
   detail: 'اكتب .prefix ورمز واحد أو اتنين بعده، أو .prefix reset للرجوع للافتراضي (.).',
   usage: '.prefix رمز / .prefix reset',
   examples: ['.prefix !', '.prefix reset'],
-  async run({ reply, args, session, prefix }) {
+  async run({ reply, args, session, prefix, fromSelf }) {
+    // البادئة بتتغيّر لصاحب الرقم بس — أي حد تاني ياخد رد عام
+    if (!requireOwner({ fromSelf }, reply)) return;
     const sid = session && session.id;
     const value = String((args && args[0]) || '').trim();
     if (!value) {

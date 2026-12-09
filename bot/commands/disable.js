@@ -3,6 +3,7 @@
 /** .disable — يقفل أمر في الجلسة دي */
 
 const prefs = require('../lib/prefs');
+const { requireOwner } = require('../lib/owner-guard');
 
 module.exports = {
   name: 'disable',
@@ -12,7 +13,9 @@ module.exports = {
   detail: 'اكتب .disable واسم الأمر. .enable بيفتحه تاني. واكتب .disable لوحده عشان تشوف المقفول.',
   usage: '.disable الأمر / .disable',
   examples: ['.disable play', '.disable sticker'],
-  async run({ reply, args, session, commands }) {
+  async run({ reply, args, session, commands, fromSelf }) {
+    // قفل الأوامر لصاحب الرقم بس — أي حد تاني ياخد رد عام
+    if (!requireOwner({ fromSelf }, reply)) return;
     const sid = session && session.id;
     const name = String((args && args[0]) || '').toLowerCase();
     if (!name) {
