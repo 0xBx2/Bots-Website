@@ -1,18 +1,72 @@
 'use strict';
 
-// ترتيب الأقسام: الأساسي الأول، بعده المعلومات، بعده المطوّر، وأي قسم جديد
-// بيتحط في الآخر بالترتيب الأبجدي — فالقائمة بتفضل ثابتة مهما ضفت أوامر.
-const ORDER = ['أساسي', 'معلومات', 'المطوّر'];
-const FOOTER = 'Dev By Haydra';
-// علامة اتجاه من غير عرض — بتثبّت شكل الأسطر اللي فيها أوامر
-const LRM = '\u200e';
+// أسماء الأقسام بالإنجليزي — الأقسام نفسها بتتقرا من ملفات الأوامر،
+// فأي قسم جديد بيظهر باسمه زي ما هو بدل ما يختفي.
+const CATEGORIES = {
+  'أساسي': 'BASIC',
+  'معلومات': 'INFO',
+  'المطوّر': 'DEVELOPER',
+  'إدارة الجروبات': 'GROUP ADMIN',
+  'أدوات': 'TOOLS',
+};
 
-/** "معلومات" → "م ع ل و م ا ت" — نفس شكل عنوان القسم في منيو البوتات التانية */
-function spaced(title) {
-  return String(title).split('').join(' ');
+// ترتيب الأقسام في القائمة
+const ORDER = ['أساسي', 'معلومات', 'المطوّر', 'إدارة الجروبات', 'أدوات'];
+
+// وصف إنجليزي قصير لكل أمر. الأمر اللي مش هنا بيظهر باسمه لوحده،
+// ولو وصفه في ملفه إنجليزي أصلاً بياخده منه.
+const ABOUT = {
+  menu: 'All commands',
+  ping: 'Speed and uptime',
+  viewonce: 'View-once saving',
+  groups: 'Joined groups',
+  info: 'About the bot',
+  play: 'Download a song',
+  server: 'Server status',
+  stat: 'Bot statistics',
+  video: 'Download a video',
+  owner: 'Developer contact',
+  add: 'Add member',
+  ava: 'Member photo',
+  close: 'Admins only',
+  couple: 'Random pair',
+  del: 'Delete message',
+  demote: 'Remove admin',
+  groupinfo: 'Group details',
+  hidetag: 'Silent mention',
+  kick: 'Remove member',
+  link: 'Invite link',
+  open: 'Everyone can send',
+  promote: 'Make admin',
+  revokelink: 'New invite link',
+  setdesc: 'Change description',
+  setname: 'Change group name',
+  tagall: 'Mention everyone',
+  me: 'Your card',
+  profile: 'Member card',
+  sticker: 'Image to sticker',
+  toimg: 'Sticker to image',
+  wame: 'WhatsApp link',
+};
+
+const FOOTER = 'Dev By Haydra';
+const WIDTH = 26; // عرض سطور الفواصل
+const NAME_COL = 13; // عمود أسماء الأوامر، عشان الأوصاف تطلع كلها على نفس الخط
+
+/** سطر فاصل بعنوان القسم */
+function heading(title) {
+  const label = ` ${title} `;
+  return `──${label}${'─'.repeat(Math.max(0, WIDTH - 2 - label.length))}`;
 }
 
-/** بيجمع الأوامر المحمّلة بالأقسام، من غير تكرار، وكل قسم مرتب بالاسم */
+/** وصف الأمر: من الجدول، أو من ملف الأمر لو إنجليزي، وإلا فاضي */
+function aboutOf(cmd) {
+  if (ABOUT[cmd.name]) return ABOUT[cmd.name];
+  const description = String(cmd.description || '').trim();
+  return /^[\x20-\x7e]+$/.test(description) ? description : '';
+}
+
+/** بيجمع الأوامر المحمّلة بالأقسام، من غير تكرار */
 function byCategory(commands) {
   const seen = new Set();
   const groups = new Map();
@@ -29,15 +83,7 @@ function byCategory(commands) {
   };
   return [...groups.entries()]
     .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0], 'ar'))
-    .map(([category, list]) => [category, list.sort((a, b) => a.name.localeCompare(b.name, 'ar'))]);
-}
-
-/** شكل السطر حسب موقعه في القسم: أول سطر ┌ وآخر سطر └ واللي بينهم │ */
-function mark(index, total) {
-  if (total === 1) return '◦';
-  if (index === 0) return '┌';
-  if (index === total - 1) return '└';
-  return '│';
+    .map(([category, list]) => [category, list.sort((a, b) => a.name.localeCompare(b.name))]);
 }
 
 module.exports = {
@@ -47,35 +93,39 @@ module.exports = {
   description: 'يعرض كل الأوامر مقسّمة بأقسامها',
   detail:
     'القائمة بتتبني من ملفات bot/commands وقت التشغيل، فأي أمر جديد بتضيفه بيظهر فيها لوحده. ' +
-    'كل قسم عنوانه مفصول بحروف، وتحته أوامره بالبادئة ووصف قصير لكل أمر.',
+    'الأوامر والأوصاف إنجليزي وبخط ثابت عشان الأعمدة تطلع مستوية على أي موبايل.',
   usage: '.menu',
   examples: ['.menu', '.help'],
   async run({ reply, commands, prefix }) {
     const groups = byCategory(commands);
     const total = groups.reduce((n, [, list]) => n + list.length, 0);
+    const edge = '─'.repeat(WIDTH);
 
-    const lines = ['乂  *حَيدرة* — قائمة الأوامر', '', `◦  البادئة: ${prefix}`, `◦  عدد الأوامر: ${total}`];
+    const title = '  HAYDRA · COMMAND MENU';
+    const lines = [
+      `┌${edge}┐`,
+      `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
+      `└${edge}┘`,
+      '',
+      `  Prefix    ${prefix}`,
+      `  Commands  ${total}`,
+    ];
+
     for (const [category, list] of groups) {
-      lines.push('', `乂  *${spaced(category)}*`, '');
-      list.forEach((cmd, i) => {
+      lines.push('');
+      lines.push(heading(CATEGORIES[category] || String(category).toUpperCase()));
+      for (const cmd of list) {
         const name = `${prefix}${cmd.name}`;
-        const about = cmd.description || 'بدون وصف';
-        // اسم الأمر في سطر، ووصفه في السطر اللي بعده مساوي للعلامة —
-        // كده الوصف الطويل بيلف تحت نفسه مش تحت أول السطر
-        // LRM في أول السطر: بيخلّي عمود الأقواس على الشمال ثابت،
-        // والوصف العربي بيلف تحت نفسه بدل ما يقفز للناحية التانية
-        if (list.length === 1) {
-          lines.push(`${LRM}◦  ${name}`);
-          lines.push(`${LRM}   ${about}`);
-          return;
-        }
-        const edge = mark(i, list.length);
-        lines.push(`${LRM}${edge}  ◦  ${name}`);
-        lines.push(`${LRM}${edge === '└' ? ' ' : '│'}     ${about}`);
-      });
+        const about = aboutOf(cmd);
+        lines.push(` ${name.padEnd(NAME_COL)}${about}`.trimEnd());
+      }
     }
-    lines.push('', FOOTER);
 
-    reply(lines.join('\n'));
+    lines.push('');
+    lines.push(edge);
+    lines.push(`  ${FOOTER}`);
+
+    // ``` بتخلّي واتساب يعرضه بخط ثابت، فالأعمدة تفضل مستوية
+    reply(['```', ...lines, '```'].join('\n'));
   },
 };
