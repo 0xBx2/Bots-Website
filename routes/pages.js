@@ -8,6 +8,7 @@ const { sessions, users } = require('../lib/db');
 const { safeNext } = require('../lib/auth');
 const sessionStatus = require('../lib/session-status');
 const commandsMeta = require('../lib/commands-meta');
+const errlog = require('../lib/errlog');
 
 const BOT_PREFIX = process.env.BOT_PREFIX || '.';
 
@@ -109,16 +110,28 @@ module.exports = function pagesRouter(ctx) {
       );
       return;
     }
+    const list = users.listAll();
+    const sessionRows = sessions.listAll();
+    const plans = Object.values(PLANS);
+    // الحالة الحية بتيجي من نبضة البوت (lib/session-status.js) مش من عمود في قاعدة البيانات
+    const live = Object.fromEntries(sessionRows.map((row) => [row.id, sessionStatus.live(row.id)]));
+    const verified = list.filter((u) => u.email_verified).length;
+
     render(res, {
       title: 'الإدارة — حَيدرة',
       description: 'إدارة المستخدمين وتفعيل الخطة غير المحدودة.',
       active: 'admin',
       body: pages.admin({
         me: res.locals.user,
-        users: users.listAll(),
-        counts: users.counts(),
-        sessions: sessions.listAll(),
-        plans: Object.values(PLANS),
+        users: list,
+        counts: { ...users.counts(), verified, unverified: list.length - verified },
+        sessions: sessionRows,
+        live,
+        plans,
+        planCounts: plans.map((p) => ({ id: p.id, name: p.name, count: list.filter((u) => u.plan === p.id).length })),
+        errors: errlog.list(30),
+        errorCount: errlog.count(),
+        botPulse: Object.values(live).some((row) => row.at),
       }),
       scripts: ['/js/admin.js'],
     });

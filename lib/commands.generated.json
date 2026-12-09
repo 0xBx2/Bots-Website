@@ -1,0 +1,1342 @@
+{
+  "generatedAt": "2026-12-09T06:37:00.024Z",
+  "source": "bot/commands",
+  "files": [
+    "add.js",
+    "afk.js",
+    "anticall.js",
+    "anticontact.js",
+    "antidelete.js",
+    "antilink.js",
+    "antitag.js",
+    "attp.js",
+    "autostatus.js",
+    "ava.js",
+    "backup.js",
+    "ban.js",
+    "block.js",
+    "blur.js",
+    "clear.js",
+    "close.js",
+    "couple.js",
+    "crop.js",
+    "dare.js",
+    "del.js",
+    "demote.js",
+    "disable.js",
+    "enable.js",
+    "fact.js",
+    "filter.js",
+    "github.js",
+    "groupinfo.js",
+    "groups.js",
+    "groupstatus.js",
+    "hangman.js",
+    "hidetag.js",
+    "info.js",
+    "joke.js",
+    "kick.js",
+    "link.js",
+    "me.js",
+    "mediafire.js",
+    "menu.js",
+    "mp4.js",
+    "mute.js",
+    "open.js",
+    "owner.js",
+    "ping.js",
+    "play.js",
+    "pmblocker.js",
+    "prefix.js",
+    "profile.js",
+    "promote.js",
+    "quote.js",
+    "resend.js",
+    "revokelink.js",
+    "savestatus.js",
+    "server.js",
+    "setdesc.js",
+    "setgpp.js",
+    "setname.js",
+    "setpp.js",
+    "settings.js",
+    "setwm.js",
+    "simp.js",
+    "soundsticker.js",
+    "staff.js",
+    "stat.js",
+    "sticker.js",
+    "stupid.js",
+    "tagall.js",
+    "tagnotadmin.js",
+    "take.js",
+    "textsticker.js",
+    "tictactoe.js",
+    "toimg.js",
+    "topmembers.js",
+    "tovn.js",
+    "trivia.js",
+    "truth.js",
+    "unblock.js",
+    "video.js",
+    "videosticker.js",
+    "viewonce.js",
+    "voicechanger.js",
+    "vv2.js",
+    "wame.js",
+    "warn.js",
+    "wasted.js"
+  ],
+  "count": 84,
+  "commands": [
+    {
+      "file": "afk.js",
+      "name": "afk",
+      "aliases": [
+        "مش_موجود"
+      ],
+      "description": "يقول للناس إنك مش موجود",
+      "detail": "اكتب .afk وسبب لو حبيت. أي حد يمنشنك أو يرد عليك البوت هيرد عليه إنك مش موجود. أول رسالة تكتبها بترجّعك: .afk off أو أي رسالة منك بتلغيها.",
+      "usage": ".afk [السبب] / .afk off",
+      "examples": [
+        ".afk في الشغل",
+        ".afk off"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "anticall.js",
+      "name": "anticall",
+      "aliases": [
+        "منع_المكالمات"
+      ],
+      "description": "يرفض المكالمات الجاية",
+      "detail": "لما يتفتح، أي مكالمة جاية على الرقم البوت يرفضها على طول ويبعت رسالة للمتصل.",
+      "usage": ".anticall on / .anticall off",
+      "examples": [
+        ".anticall on"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "backup.js",
+      "name": "backup",
+      "aliases": [
+        "نسخة"
+      ],
+      "description": "نسخة احتياطية من ملفات data",
+      "detail": "بيجمع كل ملفات .json اللي في data (إعدادات الجروبات، البادئة، العدّادات) في ملف tar.gz واحد ويبعته. قاعدة البيانات نفسها مش بتتحط جواه.",
+      "usage": ".backup",
+      "examples": [
+        ".backup"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "block.js",
+      "name": "block",
+      "aliases": [
+        "احظر"
+      ],
+      "description": "يحظر رقم",
+      "detail": "منشن العضو أو رد على رسالته واكتب .block — الرقم بيتحظر من البوت (مش من الجروب). .unblock بيرجّعه.",
+      "usage": ".block @رقم / .unblock @رقم",
+      "examples": [
+        ".block @201111111111"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "disable.js",
+      "name": "disable",
+      "aliases": [
+        "قفل_أمر"
+      ],
+      "description": "يقفل أمر من أوامر البوت",
+      "detail": "اكتب .disable واسم الأمر. .enable بيفتحه تاني. واكتب .disable لوحده عشان تشوف المقفول.",
+      "usage": ".disable الأمر / .disable",
+      "examples": [
+        ".disable play",
+        ".disable sticker"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "enable.js",
+      "name": "enable",
+      "aliases": [
+        "فتح_أمر"
+      ],
+      "description": "يفتح أمر كان مقفول",
+      "detail": "اكتب .enable واسم الأمر عشان يرجع يشتغل.",
+      "usage": ".enable الأمر",
+      "examples": [
+        ".enable play"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "menu.js",
+      "name": "menu",
+      "aliases": [
+        "قائمة",
+        "الأوامر",
+        "help",
+        "مساعدة"
+      ],
+      "description": "يعرض كل الأوامر مقسّمة بأقسامها",
+      "detail": "القائمة بتتبني من ملفات bot/commands وقت التشغيل، فأي أمر جديد بتضيفه بيظهر فيها لوحده. الأوامر والأوصاف إنجليزي وبخط ثابت عشان الأعمدة تطلع مستوية على أي موبايل.",
+      "usage": ".menu",
+      "examples": [
+        ".menu",
+        ".help"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "ping.js",
+      "name": "ping",
+      "aliases": [
+        "بينج"
+      ],
+      "description": "يتأكد إن البوت شغال ويرجع سرعة الاستجابة",
+      "detail": "أول أمر تجربه بعد أي تحديث أو restart. لو رد، معناها العملية شغالة والجلسة متصلة.",
+      "usage": ".ping",
+      "examples": [
+        ".ping",
+        ".بينج"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "pmblocker.js",
+      "name": "pmblocker",
+      "aliases": [
+        "منع_الخاص"
+      ],
+      "description": "يمنع الرسايل في الخاص",
+      "detail": "لما يتفتح، أي حد يبعت للرقم في الخاص بياخد رسالة إن الكلام في الجروبات بس، والبوت مش بيرد عليه تاني.",
+      "usage": ".pmblocker on / .pmblocker off",
+      "examples": [
+        ".pmblocker on"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "prefix.js",
+      "name": "prefix",
+      "aliases": [
+        "البادئة"
+      ],
+      "description": "يغيّر بادئة الأوامر",
+      "detail": "اكتب .prefix ورمز واحد أو اتنين بعده، أو .prefix reset للرجوع للافتراضي (.).",
+      "usage": ".prefix رمز / .prefix reset",
+      "examples": [
+        ".prefix !",
+        ".prefix reset"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "setpp.js",
+      "name": "setpp",
+      "aliases": [
+        "صورة_البوت"
+      ],
+      "description": "يغيّر صورة البوت",
+      "detail": "رد على صورة واكتب .setpp — بتبقى صورة حساب البوت نفسه (لصاحب الرقم بس).",
+      "usage": ".setpp (رد على صورة)",
+      "examples": [
+        ".setpp"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "unblock.js",
+      "name": "unblock",
+      "aliases": [
+        "الغاء_الحظر"
+      ],
+      "description": "يلغي حظر رقم",
+      "detail": "منشن العضو أو رد على رسالته واكتب .unblock.",
+      "usage": ".unblock @رقم",
+      "examples": [
+        ".unblock @201111111111"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "viewonce.js",
+      "name": "viewonce",
+      "aliases": [
+        "vo"
+      ],
+      "description": "حفظ رسايل «مشاهدة مرة واحدة» للرقم ده (افتراضي: مفتوح)",
+      "detail": "كل رقم بيفتحها أو يقفلها لوحده، والإعداد بيتحفظ في مجلد الجلسة فبيفضل زي ما هو بعد أي إعادة تشغيل. الأمر بيتقبل من شات «الرسائل لنفسي» بس. لو الحفظ مفتوح، أي صورة أو فيديو أو صوت «مشاهدة مرة واحدة» بيتنزّل ويتحفظ على السيرفر ويتبعت لك هنا بنفس نوعه.",
+      "usage": ".viewonce [on|off]",
+      "examples": [
+        ".viewonce",
+        ".viewonce off",
+        ".viewonce on"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "github.js",
+      "name": "github",
+      "aliases": [
+        "جيتهاب",
+        "gh"
+      ],
+      "description": "معلومات حساب أو ريبو من جيتهاب",
+      "detail": "اكتب .github المستخدم أو .github المستخدم/الريبو — البيانات من GitHub API العام من غير أي مفتاح.",
+      "usage": ".github user أو user/repo",
+      "examples": [
+        ".github 0xBx2",
+        ".github 0xBx2/Bots-Website"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "groups.js",
+      "name": "groups",
+      "aliases": [
+        "جروبات",
+        "الجروبات"
+      ],
+      "description": "كل الجروبات اللي البوت فيها (لصاحب الرقم بس)",
+      "detail": "بيقراها من واتساب نفسه: اسم الجروب ورقمه وعدد أعضائه. أول ٣٠ جروب بس عشان الرسالة تفضل مقروءة، وبيقولك فيه كام كمان لو العدد أكبر.",
+      "usage": ".groups",
+      "examples": [
+        ".groups"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "info.js",
+      "name": "info",
+      "aliases": [
+        "معلومات"
+      ],
+      "description": "معلومات عن المنصة والبوت",
+      "detail": "بيوصف المنصة اللي شغالة عليها الجلسة والمكتبة اللي البوت ماشي عليها، من غير ما يكشف أي بيانات خاصة.",
+      "usage": ".info",
+      "examples": [
+        ".info"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "mediafire.js",
+      "name": "mediafire",
+      "aliases": [
+        "ميديافاير"
+      ],
+      "description": "ينزّل ملف من ميديافاير",
+      "detail": "ابعت لينك ميديافاير بعد الأمر. البوت بيقرا الصفحة ويجيب لينك التنزيل المباشر وينزّل الملف (حد أقصى ٦٠ ميجا) — كله https عادي من غير أي API.",
+      "usage": ".mediafire اللينك",
+      "examples": [
+        ".mediafire https://www.mediafire.com/file/xxxx/file.zip"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "mp4.js",
+      "name": "mp4",
+      "aliases": [
+        "فيديو_mp4"
+      ],
+      "description": "ينزّل فيديو بالاسم أو باللينك",
+      "detail": "اكتب اسم الفيديو أو اللينك. لو اسم، البوت بيدوّر في يوتيوب ويحمّل أول نتيجة — بنفس أداة yt-dlp اللي .video بيستخدمها، مفيش أي API خارجي. حد أقصى ١٥ ميجا و٣٠ دقيقة.",
+      "usage": ".mp4 الاسم أو اللينك",
+      "examples": [
+        ".mp4 funny cats",
+        ".mp4 https://youtu.be/xxxxxxx"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "play.js",
+      "name": "play",
+      "aliases": [
+        "اغنية",
+        "أغنية",
+        "song",
+        "mp3"
+      ],
+      "description": "بينزّل الأغنية ويبعت البوستر بتاعها مع الاسم والفنان وبعدها الصوت",
+      "detail": "اكتب اسم الأغنية أو حط لينك يوتيوب/ساوند كلاود. البوت بيبعت الأول صورة البوستر، وبعدها كارت الأغنية (الاسم والفنان/القناة والمدة والمشاهدات واللينك)، وبعدها ملف الصوت نفسه. التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.",
+      "usage": ".play [اسم الأغنية أو اللينك]",
+      "examples": [
+        ".play تملي معاك عمرو دياب",
+        ".play https://youtu.be/xxxxxxx"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "server.js",
+      "name": "server",
+      "aliases": [
+        "السيرفر",
+        "سيرفر"
+      ],
+      "description": "حالة السيرفر اللي البوت شغال عليه (لصاحب الرقم بس)",
+      "detail": "نظام التشغيل والمعالج والذاكرة وعمر التشغيل، كلها من الجهاز نفسه بـ os. مفيش أي استعلام خارجي عن الـ IP أو الموقع، عشان بيانات السيرفر ما تخرجش بره.",
+      "usage": ".server",
+      "examples": [
+        ".server"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "stat.js",
+      "name": "stat",
+      "aliases": [
+        "إحصائيات",
+        "احصائيات",
+        "ستات"
+      ],
+      "description": "أرقام سريعة عن البوت والمنصة (لصاحب الرقم بس)",
+      "detail": "عدد الجروبات من واتساب نفسه، وعدد الأرقام المربوطة وحسابات الموقع من قاعدة البيانات المحلية، وعمر التشغيل والذاكرة من العملية نفسها. مفيش أي خدمة خارجية بتتحسب هنا.",
+      "usage": ".stat",
+      "examples": [
+        ".stat"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "video.js",
+      "name": "video",
+      "aliases": [
+        "فيديو",
+        "تحميل",
+        "tiktok",
+        "fb",
+        "ig",
+        "twitter"
+      ],
+      "description": "ينزّل فيديو من لينك (يوتيوب، تيك توك، فيسبوك، إنستجرام، تويتر)",
+      "detail": "ابعت لينك الفيديو بعد الأمر. التنزيل بيحصل على السيرفر بأداة yt-dlp زي .play بالظبط — مفيش أي API خارجي. الصيغة بتيجي MP4 جاهزة من غير دمج فمش محتاج ffmpeg، وحد أقصى ١٥ ميجا و٣٠ دقيقة للفيديو الواحد. لو مش MP4 بيتبعت كملف.",
+      "usage": ".video (اللينك)",
+      "examples": [
+        ".video https://youtu.be/xxxxxxx",
+        ".tiktok https://vm.tiktok.com/xxxxxxx"
+      ],
+      "category": "معلومات"
+    },
+    {
+      "file": "autostatus.js",
+      "name": "autostatus",
+      "aliases": [
+        "الحالات",
+        "ستوري",
+        "status"
+      ],
+      "description": "يشوف حالات واتساب لوحده (لصاحب الرقم بس)",
+      "detail": "لما تكون مفتوحة، أي حالة جديدة توصل للرقم بتتشاف تلقائيًا، ولو الرياكشن مفتوح بيتحط رياكشن عليها. الإعداد بيتحفظ في data/autostatus.json وبيفضل بعد أي restart، والافتراضي مقفول. فيه تهدئة بين كل حالة والتانية عشان ما نضربش واتساب بطلبات كتير.",
+      "usage": ".autostatus [on|off|react on|react off]",
+      "examples": [
+        ".autostatus",
+        ".autostatus on",
+        ".autostatus react on",
+        ".autostatus off"
+      ],
+      "category": "المطوّر"
+    },
+    {
+      "file": "owner.js",
+      "name": "owner",
+      "aliases": [
+        "المطور",
+        "مطور"
+      ],
+      "description": "بيانات مطوّر البوت",
+      "detail": "بيرجّع كارت المطوّر: جيتهاب، القناة، ورقم الواتساب اللي في BOT_OWNER. اللينكات كلها إنجليزي وبخط ثابت عشان تطلع مستوية زي المنيو.",
+      "usage": ".owner",
+      "examples": [
+        ".owner",
+        ".المطور"
+      ],
+      "category": "المطوّر"
+    },
+    {
+      "file": "savestatus.js",
+      "name": "savestatus",
+      "aliases": [
+        "حفظ_الحالات",
+        "savehstatus"
+      ],
+      "description": "يحفظ ميديا الحالات اللي البوت شافها في data/status (لصاحب الرقم بس)",
+      "detail": "لما يكون مفتوح، أي صورة أو فيديو أو صوت في حالة البوت شافها بيتحفظ على السيرفر في data/status/. الملفات الأقدم بتتمسح لوحدها لما العدد أو الحجم يعدّي السقف عشان الديسك ما يتملاش. الإعداد بيتحفظ في data/autostatus.json، والافتراضي مقفول.",
+      "usage": ".savestatus [on|off]",
+      "examples": [
+        ".savestatus",
+        ".savestatus on",
+        ".savestatus off"
+      ],
+      "category": "المطوّر"
+    },
+    {
+      "file": "add.js",
+      "name": "add",
+      "aliases": [
+        "ضيف"
+      ],
+      "description": "يضيف رقم للجروب",
+      "detail": "اكتب الرقم بالصيغة الدولية من غير +. لو واتساب رفض الإضافة، ابعت لينك الجروب بدالها.",
+      "usage": ".add (الرقم)",
+      "examples": [
+        ".add 201234567890"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "anticontact.js",
+      "name": "anticontact",
+      "aliases": [
+        "منع_جهات_الاتصال"
+      ],
+      "description": "يمنع إرسال جهات الاتصال في الجروب",
+      "detail": "لما يتفتح، أي جهة اتصال تتبعت في الجروب البوت يمسحها على طول. الأدمن وصاحب الرقم مستثنيين. لازم أكون أدمن عشان أقدر أمسح.",
+      "usage": ".anticontact on / .anticontact off",
+      "examples": [
+        ".anticontact on",
+        ".anticontact off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "antidelete.js",
+      "name": "antidelete",
+      "aliases": [
+        "منع_الحذف"
+      ],
+      "description": "يرجّع الرسائل اللي حد يمسحها",
+      "detail": "لما يتفتح، البوت بيحفظ آخر الرسايل في الجروب (نص ساعة بس وفي الذاكرة) ولو حد مسح رسالة بيرجّعها ويقول مين مسحها. لو البوت اتعمله restart اللي قبل الـ restart بيتنسى.",
+      "usage": ".antidelete on / .antidelete off",
+      "examples": [
+        ".antidelete on",
+        ".antidelete off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "antilink.js",
+      "name": "antilink",
+      "aliases": [
+        "منع_اللينكات"
+      ],
+      "description": "يمنع اللينكات في الجروب",
+      "detail": "لما يتفتح، أي لينك يتبعت في الجروب البوت يمسحه. الأدمن وصاحب الرقم مستثنيين. لازم أكون أدمن عشان أقدر أمسح.",
+      "usage": ".antilink on / .antilink off",
+      "examples": [
+        ".antilink on",
+        ".antilink off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "antitag.js",
+      "name": "antitag",
+      "aliases": [
+        "منع_المنشن"
+      ],
+      "description": "يمنع المنشن الجماعي (٥ أعضاء أو أكتر)",
+      "detail": "أي رسالة فيها منشن لخمسة أعضاء أو أكتر من غير الأدمن البوت يمسحها. الأدمن مستثنى، ولازم أكون أدمن عشان أمسح.",
+      "usage": ".antitag on / .antitag off",
+      "examples": [
+        ".antitag on",
+        ".antitag off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "attp.js",
+      "name": "attp",
+      "aliases": [
+        "استيكر_نص"
+      ],
+      "description": "يحوّل النص لاستيكر",
+      "detail": "اكتب .attp والنص — البوت بيرسمه على خلفية ويحوّله استيكر WebP بالخط العربي اللي جوه الريبو.",
+      "usage": ".attp النص",
+      "examples": [
+        ".attp صباح الخير"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "ava.js",
+      "name": "ava",
+      "aliases": [
+        "صورة"
+      ],
+      "description": "يبعت صورة بروفايل عضو",
+      "detail": "اعمل منشن للعضو أو رد على رسالته أو اكتب رقمه. لو مفيش صورة بروفايل بيقولك.",
+      "usage": ".ava (منشن أو رد أو رقم)",
+      "examples": [
+        ".ava @عضو"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "ban.js",
+      "name": "ban",
+      "aliases": [
+        "حظر"
+      ],
+      "description": "يحظر عضو: رسايله بتتشال من الجروب",
+      "detail": "بيضيف العضو لقايمة المحظورين، وأي رسالة يبعتها البوت بيمسحها (لازم أكون أدمن عشان أمسح). للإلغاء: .unban، ولسهولة المراجعة: .banlist",
+      "usage": ".ban @عضو / .unban @عضو / .banlist",
+      "examples": [
+        ".ban @عضو",
+        ".unban @عضو",
+        ".banlist"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "blur.js",
+      "name": "blur",
+      "aliases": [
+        "بلور"
+      ],
+      "description": "يحوّل الصورة لاستيكر مشوّش",
+      "detail": "رد على صورة أو استيكر واكتب .blur، أو حدد الشدة: .blur 15. الشدة الافتراضية ١٢.",
+      "usage": ".blur [الشدة] (رد على صورة)",
+      "examples": [
+        ".blur",
+        ".blur 20"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "clear.js",
+      "name": "clear",
+      "aliases": [
+        "تنظيف"
+      ],
+      "description": "يمسح كاش الرسايل اللي البوت حافظها",
+      "detail": "البوت بيحفظ آخر الرسايل عشان .antidelete يرجّعها؛ الأمر ده بيفضّي الكاش للجروب. مش بيمسح رسايل من الشات نفسه لأن واتساب مش بيسمح بمسح جماعي.",
+      "usage": ".clear",
+      "examples": [
+        ".clear"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "close.js",
+      "name": "close",
+      "aliases": [
+        "اقفل"
+      ],
+      "description": "يقفل الجروب: الأدمن بس اللي يبعت",
+      "detail": "بيقفل الإرسال للجروب كله من إعدادات واتساب نفسها، مش من البوت. لازم أنا أكون أدمن.",
+      "usage": ".close",
+      "examples": [
+        ".close"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "crop.js",
+      "name": "crop",
+      "aliases": [
+        "قص"
+      ],
+      "description": "يقص الصورة لمربع ويحوّلها استيكر",
+      "detail": "رد على صورة أو استيكر واكتب .crop — بياخد النص من الصورة ويطلع استيكر ٥١٢×٥١٢ من غير خلفية شفافة.",
+      "usage": ".crop (رد على صورة)",
+      "examples": [
+        ".crop"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "dare.js",
+      "name": "dare",
+      "aliases": [
+        "تحدي"
+      ],
+      "description": "تحدي",
+      "detail": "تحدي من قايمة جوه الملف.",
+      "usage": ".dare",
+      "examples": [
+        ".dare"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "del.js",
+      "name": "del",
+      "aliases": [
+        "امسح"
+      ],
+      "description": "يمسح رسالة من الجروب",
+      "detail": "اعمل رد على الرسالة اللي عايز تمسحها واكتب الأمر. لازم أنا أكون أدمن.",
+      "usage": ".del (رد على الرسالة)",
+      "examples": [
+        ".del"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "demote.js",
+      "name": "demote",
+      "aliases": [
+        "نزل"
+      ],
+      "description": "يشيل صلاحية الأدمن من عضو",
+      "detail": "اعمل منشن للعضو أو رد على رسالته. لازم تكون أدمن، ولازم أنا كمان أكون أدمن.",
+      "usage": ".demote (منشن أو رد)",
+      "examples": [
+        ".demote @عضو"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "fact.js",
+      "name": "fact",
+      "aliases": [
+        "معلومة"
+      ],
+      "description": "معلومة عشوائية",
+      "detail": "معلومة من قايمة جوه الملف — مفيش أي API خارجي.",
+      "usage": ".fact",
+      "examples": [
+        ".fact"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "filter.js",
+      "name": "filter",
+      "aliases": [
+        "فلتر"
+      ],
+      "description": "كلمات ممنوعة في الجروب",
+      "detail": "بتضيف كلمات ممنوعة، وأي رسالة فيها كلمة منهم البوت يمسحها ويحذّر صاحبها (لو التحذيرات مفتوحة). الأدمن مستثنى.",
+      "usage": ".filter on / off / add <كلمة> / del <كلمة> / list",
+      "examples": [
+        ".filter add سبام",
+        ".filter list",
+        ".filter on"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "groupinfo.js",
+      "name": "groupinfo",
+      "aliases": [
+        "معلومات-الجروب"
+      ],
+      "description": "معلومات عن الجروب",
+      "detail": "بيعرض اسم الجروب والوصف وعدد الأعضاء والأدمنة وتاريخ الإنشاء وهل الإرسال للأدمنة بس — كله من بيانات واتساب نفسها.",
+      "usage": ".groupinfo",
+      "examples": [
+        ".groupinfo"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "groupstatus.js",
+      "name": "groupstatus",
+      "aliases": [
+        "حالة_الجروب"
+      ],
+      "description": "ينشر ميديا على الحالة لأعضاء الجروب",
+      "detail": "رد على صورة أو فيديو واكتب .groupstatus — البوت بينشرها على حالته وبتوصل لأعضاء الجروب. لازم أكون أدمن.",
+      "usage": ".groupstatus (رد على صورة أو فيديو)",
+      "examples": [
+        ".groupstatus"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "hangman.js",
+      "name": "hangman",
+      "aliases": [
+        "المشنقة"
+      ],
+      "description": "لعبة الكلمة المخفية",
+      "detail": "اكتب .hangman لبدء لعبة، وبعدها .hangman وحرف واحد للتخمين. ٦ غلطات وتخسر.",
+      "usage": ".hangman [حرف]",
+      "examples": [
+        ".hangman",
+        ".hangman م"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "hidetag.js",
+      "name": "hidetag",
+      "aliases": [
+        "همس"
+      ],
+      "description": "ينبّه الكل من غير ما يبان المنشن",
+      "detail": "بيبعت رسالتك وبيعمل منشن لكل الأعضاء من غير ما أسماء الأرقام تبان في الرسالة.",
+      "usage": ".hidetag (رسالتك)",
+      "examples": [
+        ".hidetag الجروب هيتقفل شوية"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "joke.js",
+      "name": "joke",
+      "aliases": [
+        "نكتة"
+      ],
+      "description": "نكتة عشوائية",
+      "detail": "بيختار نكتة من قايمة جوه الملف — مفيش أي API خارجي.",
+      "usage": ".joke",
+      "examples": [
+        ".joke"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "kick.js",
+      "name": "kick",
+      "aliases": [
+        "اطرد"
+      ],
+      "description": "يشيل عضو من الجروب",
+      "detail": "اعمل منشن للعضو أو رد على رسالته أو اكتب رقمه. لازم تكون أدمن، ولازم أنا كمان أكون أدمن.",
+      "usage": ".kick (منشن أو رد أو رقم)",
+      "examples": [
+        ".kick @عضو",
+        ".kick 201234567890"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "link.js",
+      "name": "link",
+      "aliases": [
+        "لينك"
+      ],
+      "description": "يجيب لينك دعوة الجروب",
+      "detail": "بيرجّع لينك الدعوة الحالي للجروب. لازم أنا أكون أدمن عشان واتساب يسمح بيه.",
+      "usage": ".link",
+      "examples": [
+        ".link"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "me.js",
+      "name": "me",
+      "aliases": [
+        "أنا",
+        "انا",
+        "بروفايلي"
+      ],
+      "description": "بطاقتك: اسمك ورقمك وحالتك في الجروب",
+      "detail": "بيقرا اللي واتساب عارفه عنك بس: اسمك الظاهر ورقمك، وفي الجروب بيقول لو انت أدمن وكام عضو. مفيش أي بيانات محفوظة عنك في قاعدة البيانات.",
+      "usage": ".me",
+      "examples": [
+        ".me"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "mute.js",
+      "name": "mute",
+      "aliases": [
+        "كتم"
+      ],
+      "description": "يخلي البوت ساكت في الجروب",
+      "detail": "لما يتفتح، البوت مش بيرد على أي أمر في الجروب ده — أوامرك انت بس اللي بتشتغل.",
+      "usage": ".mute on / .mute off",
+      "examples": [
+        ".mute on",
+        ".mute off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "open.js",
+      "name": "open",
+      "aliases": [
+        "افتح"
+      ],
+      "description": "يفتح الجروب: كل الأعضاء يقدروا يبعتوا",
+      "detail": "بيرجّع الإرسال للجروب كله من إعدادات واتساب نفسها. لازم أنا أكون أدمن.",
+      "usage": ".open",
+      "examples": [
+        ".open"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "profile.js",
+      "name": "profile",
+      "aliases": [
+        "بروفايل",
+        "الملف"
+      ],
+      "description": "بطاقة عضو تاني: منشن أو رد أو رقم",
+      "detail": "بيجيب اللي واتساب عارفه عن الشخص: رقمه، واسمه لو ظاهر في الجروب، وهل هو أدمن. مفيش صور ولا بيانات محفوظة — كلها معلومات الجروب نفسها.",
+      "usage": ".profile (منشن أو رد أو رقم)",
+      "examples": [
+        ".profile @201000000000",
+        ".profile (بالرد على رسالته)"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "promote.js",
+      "name": "promote",
+      "aliases": [
+        "رفع"
+      ],
+      "description": "يخلي عضو أدمن في الجروب",
+      "detail": "اعمل منشن للعضو أو رد على رسالته. لازم تكون أدمن، ولازم أنا كمان أكون أدمن.",
+      "usage": ".promote (منشن أو رد)",
+      "examples": [
+        ".promote @عضو"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "quote.js",
+      "name": "q",
+      "aliases": [
+        "quote",
+        "اقتباس"
+      ],
+      "description": "يعمل كارت اقتباس من رسالة",
+      "detail": "رد على أي رسالة واكتب .q — البوت بيرسم النص على كارت صورة بالخط العربي اللي جوه الريبو.",
+      "usage": ".q (رد على رسالة)",
+      "examples": [
+        ".q"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "resend.js",
+      "name": "resend",
+      "aliases": [
+        "اعادة_ارسال"
+      ],
+      "description": "يبعت استيكر بصوت وصله زي ما هو بالحرف",
+      "detail": "رد على أي استيكر بصوت واكتب .resend — البوت يبعته تاني في نفس الشات بنفس البايتات اللي وصلته، من غير أي إعادة بناء. بنستخدمه عشان نعرف: لو النسخة المرجّعة اشتغلت، يبقى بناء الاستيكر بتاعنا هو الغلط. ولو فشلت برضه، يبقى المشكلة في التطبيق أو الحساب.",
+      "usage": ".resend (رد على استيكر بصوت)",
+      "examples": [
+        ".resend"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "revokelink.js",
+      "name": "revokelink",
+      "aliases": [
+        "جدد-اللينك"
+      ],
+      "description": "يلغي لينك الدعوة ويعمل واحد جديد",
+      "detail": "أي حد معاه اللينك القديم مش هيقدر يدخل تاني. لازم أنا أكون أدمن.",
+      "usage": ".revokelink",
+      "examples": [
+        ".revokelink"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "setdesc.js",
+      "name": "setdesc",
+      "aliases": [
+        "وصف"
+      ],
+      "description": "يغيّر وصف الجروب",
+      "detail": "اكتب الوصف الجديد بعد الأمر. واتساب بيرفض أي وصف أطول من 512 حرف.",
+      "usage": ".setdesc (الوصف الجديد)",
+      "examples": [
+        ".setdesc جروب للأغاني والطلبات"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "setgpp.js",
+      "name": "setgpp",
+      "aliases": [
+        "صورة_الجروب"
+      ],
+      "description": "يغيّر صورة الجروب",
+      "detail": "رد على صورة واكتب .setgpp — الصورة بتبقى صورة الجروب. لازم أكون أدمن.",
+      "usage": ".setgpp (رد على صورة)",
+      "examples": [
+        ".setgpp"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "setname.js",
+      "name": "setname",
+      "aliases": [
+        "اسم"
+      ],
+      "description": "يغيّر اسم الجروب",
+      "detail": "اكتب الاسم الجديد بعد الأمر. واتساب بيرفض أي اسم أطول من 25 حرف.",
+      "usage": ".setname (الاسم الجديد)",
+      "examples": [
+        ".setname جروب حَيدرة"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "settings.js",
+      "name": "settings",
+      "aliases": [
+        "إعدادات"
+      ],
+      "description": "يعرض إعدادات الجروب",
+      "detail": "بيوريك كل حراس الجروب مفتوحين ولا مقفولين، وكام كلمة في الفلتر، وهل أنا أدمن هنا ولا لأ.",
+      "usage": ".settings",
+      "examples": [
+        ".settings"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "setwm.js",
+      "name": "setwm",
+      "aliases": [
+        "العلامة"
+      ],
+      "description": "يغيّر العلامة المائية في الكروت",
+      "detail": "اكتب .setwm والنص، أو .setwm reset عشان ترجع «حَيدرة». العلامة بتظهر في كروت .q.",
+      "usage": ".setwm النص / .setwm reset",
+      "examples": [
+        ".setwm @0xBx2",
+        ".setwm reset"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "simp.js",
+      "name": "simp",
+      "aliases": [
+        "سيمب"
+      ],
+      "description": "كارت SIMP على صورة",
+      "detail": "رد على صورة واكتب .simp، أو منشن عضو والبوت بياخد صورته.",
+      "usage": ".simp (رد على صورة أو منشن)",
+      "examples": [
+        ".simp"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "soundsticker.js",
+      "name": "soundsticker",
+      "aliases": [
+        "استيكر_بصوت",
+        "sound"
+      ],
+      "description": "صورة أو فيديو + صوت = استيكر بصوت",
+      "detail": "رد على فيديو واكتب .soundsticker — الفيديو نفسه بيتحول استيكر متحرك بصوته، مش محتاج تبعت فويس. ولو رد على صورة، هياخد الصوت من آخر صوت بعتّه في الشات (أو رد على الصوت وهياخد آخر صورة). الصوت بيتحول Ogg/Opus على السيرفر بـ ffmpeg، مفيش أي خدمة خارجية. الصوت لازم يبقى قصير (تحت دقيقة تقريبًا).",
+      "usage": ".soundsticker (رد على فيديو أو صورة أو صوت) [الباكدج | المؤلف]",
+      "examples": [
+        ".soundsticker",
+        ".soundsticker باكدج حَيدرة | 0xBx2"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "staff.js",
+      "name": "staff",
+      "aliases": [
+        "الأدمنة",
+        "admins"
+      ],
+      "description": "بيعرض أدمنة الجروب",
+      "detail": "بيجيب كل الأعضاء اللي واخدين أدمن أو مشرف عام مع أرقامهم.",
+      "usage": ".staff",
+      "examples": [
+        ".staff"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "sticker.js",
+      "name": "sticker",
+      "aliases": [
+        "ستيكر",
+        "ملصق"
+      ],
+      "description": "يحوّل صورة لاستيكر باسم الباكدج اللي تختاره",
+      "detail": "رد على صورة واكتب .sticker. لو عايز اسم تاني للباكدج اكتبه بعده: .sticker باكدج حَيدرة | 0xBx2 — من غير اسم بيفضل Haydra | 0xBx2. التحويل بيحصل على السيرفر بمكتبة sharp، ومفيش أي خدمة خارجية. الفيديو لاستيكر محتاج ffmpeg ومش مدعوم دلوقتي.",
+      "usage": ".sticker (رد على صورة) [الباكدج | المؤلف]",
+      "examples": [
+        ".sticker",
+        ".sticker باكدج حَيدرة | 0xBx2"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "stupid.js",
+      "name": "stupid",
+      "aliases": [
+        "غبي"
+      ],
+      "description": "كارت STUPID على صورة",
+      "detail": "رد على صورة واكتب .stupid، أو منشن عضو والبوت بياخد صورته.",
+      "usage": ".stupid (رد على صورة أو منشن)",
+      "examples": [
+        ".stupid"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "tagall.js",
+      "name": "tagall",
+      "aliases": [
+        "الكل"
+      ],
+      "description": "ينبّه كل أعضاء الجروب برسالة",
+      "detail": "بيعمل منشن لكل الأعضاء مع رسالتك. من غير رسالة بيبعت تنبيه عادي. مش محتاج إني أكون أدمن.",
+      "usage": ".tagall (رسالتك)",
+      "examples": [
+        ".tagall الاجتماع بعد نص ساعة"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "tagnotadmin.js",
+      "name": "tagnotadmin",
+      "aliases": [
+        "منشن_الأدمن_بس"
+      ],
+      "description": "يمنع أي منشن من غير الأدمن",
+      "detail": "لما يتفتح، أي رسالة فيها منشن من عضو عادي البوت يمسحها — يعني المنشن للأدمن بس. الأدمن مستثنى، ولازم أكون أدمن عشان أمسح.",
+      "usage": ".tagnotadmin on / .tagnotadmin off",
+      "examples": [
+        ".tagnotadmin on",
+        ".tagnotadmin off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "take.js",
+      "name": "take",
+      "aliases": [
+        "خد",
+        "هات_الاستيكر"
+      ],
+      "description": "بيغيّر اسم الباكدج والمؤلف لاستيكر موجود (رد على الاستيكر)",
+      "detail": "رد على أي استيكر واكتب .take، والاسم بيتغيّر لـ Haydra | 0xBx2. لو عايز اسم تاني اكتبه بعده: .take باكدج حَيدرة | 0xBx2. التعديل بيحصل على السيرفر بمكتبة node-webpmux اللي بتكتب الـ EXIF جوه ملف WebP نفسه — مفيش أي خدمة خارجية، والاستيكر الأصلي ما بيتغيّرش شكله.",
+      "usage": ".take [الباكدج | المؤلف]",
+      "examples": [
+        ".take",
+        ".take باكدج حَيدرة | 0xBx2",
+        ".take My Pack | My Name"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "textsticker.js",
+      "name": "text",
+      "aliases": [
+        "نص"
+      ],
+      "description": "يكتب نص على الصورة ويحوّلها استيكر",
+      "detail": "رد على صورة واكتب .text والنص بعدها. الكتابة بتحصل على السيرفر بـ sharp، والخط اللي بيدعم العربي بيتقرا من fonts الجهاز (أو STICKER_FONT لو محدد).",
+      "usage": ".text النص (رد على صورة)",
+      "examples": [
+        ".text صباح الخير"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "tictactoe.js",
+      "name": "tictactoe",
+      "aliases": [
+        "ttt",
+        "إكس_أو"
+      ],
+      "description": "لعبة إكس-أو ضد البوت",
+      "detail": "اكتب .tictactoe لبدء لعبة، وبعدها .tictactoe ورقم المربع (١-٩) للحركة. البوت بيلعب O.",
+      "usage": ".tictactoe [رقم المربع]",
+      "examples": [
+        ".tictactoe",
+        ".tictactoe 5"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "toimg.js",
+      "name": "toimg",
+      "aliases": [
+        "للصورة",
+        "toimage"
+      ],
+      "description": "يحوّل الاستيكر لصورة",
+      "detail": "رد على استيكر واكتب .toimg، هيرجعلك صورة PNG بنفس المقاس. الاستيكر المتحرك بيرجع منه أول لقطة بس. التحويل على السيرفر بمكتبة sharp، مفيش أي خدمة خارجية.",
+      "usage": ".toimg (رد على استيكر)",
+      "examples": [
+        ".toimg"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "topmembers.js",
+      "name": "topmembers",
+      "aliases": [
+        "أنشط_الأعضاء"
+      ],
+      "description": "أكتر الأعضاء كلامًا في الجروب",
+      "detail": "بيعدّ رسايل الأعضاء من وقت تشغيل البوت (العدّاد في الذاكرة بس ومش بيتحفظ على الديسك)، وبيعرض أعلى ١٠.",
+      "usage": ".topmembers",
+      "examples": [
+        ".topmembers"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "tovn.js",
+      "name": "tovn",
+      "aliases": [
+        "فويس"
+      ],
+      "description": "يحوّل أي صوت لفويس نوت",
+      "detail": "رد على صوت أو فيديو واكتب .tovn — البوت بيحوّله Ogg/Opus مونو ٤٨ كيلو ويبعته فويس نوت.",
+      "usage": ".tovn (رد على صوت)",
+      "examples": [
+        ".tovn"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "trivia.js",
+      "name": "trivia",
+      "aliases": [
+        "معلومات_عامة"
+      ],
+      "description": "سؤال معلومات بأربع اختيارات",
+      "detail": "اكتب .trivia لبدء سؤال، وبعدها .trivia ورقم الإجابة (١-٤).",
+      "usage": ".trivia [رقم الإجابة]",
+      "examples": [
+        ".trivia",
+        ".trivia 2"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "truth.js",
+      "name": "truth",
+      "aliases": [
+        "صراحة"
+      ],
+      "description": "سؤال صراحة",
+      "detail": "سؤال من قايمة جوه الملف.",
+      "usage": ".truth",
+      "examples": [
+        ".truth"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "videosticker.js",
+      "name": "videosticker",
+      "aliases": [
+        "استيكر_فيديو"
+      ],
+      "description": "يحوّل فيديو قصير لاستيكر متحرك",
+      "detail": "رد على فيديو أو صورة متحركة واكتب .videosticker — البوت بياخد أول ٣ ثواني ويعملها استيكر متحرك ٥١٢×٥١٢. التحويل بـ ffmpeg على السيرفر.",
+      "usage": ".videosticker (رد على فيديو)",
+      "examples": [
+        ".videosticker"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "voicechanger.js",
+      "name": "voicechanger",
+      "aliases": [
+        "تغيير_الصوت"
+      ],
+      "description": "يغيّر صوت الفويس نوت",
+      "detail": "رد على فويس نوت واكتب .voicechanger — بيغيّر النبرة (افتراضي أرفع شوية). اكتب .voicechanger low لو عايز الصوت أوطى.",
+      "usage": ".voicechanger [low] (رد على فويس)",
+      "examples": [
+        ".voicechanger",
+        ".voicechanger low"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "vv2.js",
+      "name": "vv2",
+      "aliases": [
+        "مشاهدة_مرة"
+      ],
+      "description": "يفتح رسالة المشاهدة مرة واحدة",
+      "detail": "رد على رسالة «مشاهدة مرة واحدة» واكتب .vv2 — البوت بينزّلها ويبعتها عادية (صورة أو فيديو أو صوت).",
+      "usage": ".vv2 (رد على رسالة مشاهدة مرة)",
+      "examples": [
+        ".vv2"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "wame.js",
+      "name": "wame",
+      "aliases": [
+        "راسل"
+      ],
+      "description": "يعمل لينك واتساب لعضو مع نص جاهز",
+      "detail": "رد على رسالة العضو واكتب الأمر وبعده النص اللي عايزه جاهز. من غير رد بياخد اللي كتب الأمر.",
+      "usage": ".wame (النص الجاهز)",
+      "examples": [
+        ".wame عايز أستفسر عن الأغنية"
+      ],
+      "category": "أدوات"
+    },
+    {
+      "file": "warn.js",
+      "name": "warn",
+      "aliases": [
+        "تحذير"
+      ],
+      "description": "تحذيرات الأعضاء والطرد بعد حد معيّن",
+      "detail": "التحذيرات بتتجمّع للعضو، ولما يوصل للحد البوت يطرده (لازم أكون أدمن). «.warn on» بيخلي الفلتر يحذّر لوحده، و«.warn @عضو» بتحذّر بإيدك في أي وقت.",
+      "usage": ".warn on / off / limit 3 / @عضو / reset @عضو / reset",
+      "examples": [
+        ".warn @عضو",
+        ".warn limit 3",
+        ".warn reset"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
+      "file": "wasted.js",
+      "name": "wasted",
+      "aliases": [
+        "ضاع"
+      ],
+      "description": "كارت WASTED على صورة",
+      "detail": "رد على صورة واكتب .wasted، أو منشن عضو والبوت بياخد صورته.",
+      "usage": ".wasted (رد على صورة أو منشن)",
+      "examples": [
+        ".wasted"
+      ],
+      "category": "ترفيه"
+    },
+    {
+      "file": "couple.js",
+      "name": "زواج",
+      "aliases": [
+        "couple",
+        "توأم"
+      ],
+      "description": "بيزوّج عضوين عشوائيين من الجروب",
+      "detail": "فرفشة: بيختار عضوين مختلفين من الجروب بالعشوائي وينبّههم. مش بيحفظ أي حاجة ومش بيبعت لأي حد بره الجروب.",
+      "usage": ".زواج",
+      "examples": [
+        ".زواج",
+        ".couple"
+      ],
+      "category": "إدارة الجروبات"
+    }
+  ]
+}

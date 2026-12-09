@@ -569,7 +569,7 @@ function commandsPage({ groups, prefix }) {
 </section>`;
 }
 
-function adminPage({ me, users, counts, sessions, plans }) {
+function adminPage({ me, users, counts, sessions, plans, live = {}, planCounts = [], errors = [], errorCount = 0, botPulse = false }) {
   const planClass = (plan) => (plan === 'unlimited' ? 'status--live' : plan === 'paid' ? 'status--pending' : 'status--off');
   const planName = (plan) => {
     const found = plans.find((p) => p.id === plan);
@@ -626,6 +626,7 @@ function adminPage({ me, users, counts, sessions, plans }) {
         </td>
         <td><span class="admin-email mono" dir="ltr">${esc(s.user_email)}</span></td>
         <td>${statusBadge(s.status)}</td>
+        <td>${liveBadge(s.status, live[s.id], s.id)}</td>
         <td class="mono" dir="ltr">${s.linked_at ? new Date(s.linked_at).toISOString().slice(0, 16).replace('T', ' ') : '—'}</td>
         <td class="admin-action">
           <button class="btn btn-xs btn-ghost" data-session-disconnect="${esc(s.id)}">فصل</button>
@@ -634,7 +635,35 @@ function adminPage({ me, users, counts, sessions, plans }) {
       </tr>`
         )
         .join('')
-    : `<tr><td colspan="5"><span class="admin-no">مفيش أرقام على المنصة دلوقتي.</span></td></tr>`;
+    : `<tr><td colspan="6"><span class="admin-no">مفيش أرقام على المنصة دلوقتي.</span></td></tr>`;
+
+  // الحسابات اللي لسه ما فعّلتش بريدها: دي الطلبات المعلّقة في المنصة
+  const pending = users.filter((u) => !u.email_verified);
+  const pendingRows = pending.length
+    ? pending
+        .map(
+          (u) => `<tr>
+        <td><span class="admin-name">${esc(u.name)}</span><span class="admin-email mono" dir="ltr">${esc(u.email)}</span></td>
+        <td class="mono" dir="ltr">${new Date(u.created_at).toISOString().slice(0, 16).replace('T', ' ')}</td>
+        <td><span class="admin-no">مستني تفعيل البريد</span></td>
+      </tr>`
+        )
+        .join('')
+    : `<tr><td colspan="3"><span class="admin-ok">مفيش طلبات معلّقة.</span></td></tr>`;
+
+  const errorRows = errors.length
+    ? errors
+        .map(
+          (e) => `<li class="admin-error">
+        <div class="admin-error-top">
+          <span class="mono" dir="ltr">${esc(e.where)}</span>
+          <span class="mono" dir="ltr">${new Date(e.at).toISOString().slice(0, 16).replace('T', ' ')}</span>
+        </div>
+        <p class="admin-error-msg mono" dir="ltr">${esc(e.msg)}</p>
+      </li>`
+        )
+        .join('')
+    : `<li class="admin-errors-empty">مفيش أخطاء متسجلة من آخر تشغيل للسيرفر.</li>`;
 
   return `
 <section class="page-head page-head--tight">
@@ -652,7 +681,14 @@ function adminPage({ me, users, counts, sessions, plans }) {
       <div class="stat"><span class="stat-label mono">الأرقام</span><span class="stat-value mono">${counts.sessions}</span></div>
       <div class="stat"><span class="stat-label mono">مربوط</span><span class="stat-value mono">${counts.linked}</span></div>
       <div class="stat"><span class="stat-label mono">أدمن</span><span class="stat-value mono">${counts.admins}</span></div>
+      <div class="stat"><span class="stat-label mono">بريد مفعّل</span><span class="stat-value mono">${counts.verified}</span></div>
+      <div class="stat"><span class="stat-label mono">مستني تفعيل</span><span class="stat-value mono">${counts.unverified}</span></div>
     </div>
+
+    <p class="admin-note admin-plans">
+      توزيع الخطط:
+      ${planCounts.map((p) => `<span class="tag mono">${esc(p.name)} ${p.count}</span>`).join(' ')}
+    </p>
 
     <div class="panel panel--list">
       <div class="panel-head">
@@ -682,6 +718,11 @@ function adminPage({ me, users, counts, sessions, plans }) {
         <h2>الأرقام على المنصة</h2>
         <span class="tag mono">${sessions.length}</span>
       </div>
+      ${
+        botPulse
+          ? ''
+          : `<p class="admin-note admin-note--warn">البوت مش بيبعت نبضة دلوقتي (مفيش <span class="mono">status.json</span> حديث في مجلدات الجلسات)، فالحالة الحية مش متاحة. عمود «الاتصال الآن» بيقول «غير متصل» لأن مفيش نبضة توصل، مش لأن الرقم فصل بنفسه. لما البوت يشتغل ويكتب نبضته، الحالة الحقيقية هتظهر هنا لوحدها.</p>`
+      }
       <div class="admin-scroll">
         <table class="admin-table">
           <thead>
@@ -689,6 +730,7 @@ function adminPage({ me, users, counts, sessions, plans }) {
               <th>الرقم</th>
               <th>صاحب الرقم</th>
               <th>الحالة</th>
+              <th>الاتصال الآن</th>
               <th>تاريخ الربط</th>
               <th></th>
             </tr>
@@ -697,6 +739,35 @@ function adminPage({ me, users, counts, sessions, plans }) {
         </table>
       </div>
       <p class="admin-note">«فصل» بيوقف الاتصال ويسيب ملفات الجلسة، و«حذف» بيمسح الملفات والصف نهائيًا. الاتنين بيتسجلوا في <span class="mono">audit_log</span>.</p>
+    </div>
+
+    <div class="panel panel--list">
+      <div class="panel-head">
+        <h2>طلبات لسه ما اتأكدتش</h2>
+        <span class="tag mono">${pending.length}</span>
+      </div>
+      <div class="admin-scroll">
+        <table class="admin-table admin-table--narrow">
+          <thead>
+            <tr>
+              <th>المستخدم</th>
+              <th>سجّل امتى</th>
+              <th>الحالة</th>
+            </tr>
+          </thead>
+          <tbody>${pendingRows}</tbody>
+        </table>
+      </div>
+      <p class="admin-note">الحساب بيتعمل أول ما يسجّل، والبريد بيتفعّل لما يفتح اللينك اللي وصله. اللي هنا سجّل ولسه ما فعّلش.</p>
+    </div>
+
+    <div class="panel panel--list">
+      <div class="panel-head">
+        <h2>آخر الأخطاء</h2>
+        <span class="tag mono">${errorCount}</span>
+      </div>
+      <ul class="admin-errors">${errorRows}</ul>
+      <p class="admin-note">آخر ${errors.length} خطأ من آخر تشغيل للسيرفر (السجل في الذاكرة، بيبدأ من الأول لو السيرفر اتقفل).</p>
     </div>
 
     <div class="panel cmd-add" data-reveal>

@@ -10,6 +10,7 @@ const { initDb, users } = require('./lib/db');
 const auth = require('./lib/auth');
 const { WhatsAppManager } = require('./lib/whatsapp');
 const sessionStatus = require('./lib/session-status');
+const errlog = require('./lib/errlog');
 const pagesRouter = require('./routes/pages');
 const apiRouter = require('./routes/api');
 
@@ -80,6 +81,7 @@ if (String(process.env.DEMO_LOGIN || '') === '1' && process.env.NODE_ENV !== 'pr
 // أي رفض Promise ما اتلقطش بيتسجل بدل ما يوقّع العملية كلها
 process.on('unhandledRejection', (err) => {
   console.error('[unhandledRejection]', err && err.stack ? err.stack : err);
+  errlog.add('unhandledRejection', (err && err.message) || err);
 });
 
 const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock, mockReason: () => manager.mockReason };
@@ -89,6 +91,8 @@ app.use('/', pagesRouter(ctx));
 
 app.use((err, req, res, next) => {
   console.error('[error]', err);
+  // نفس الخطأ بيتسجل في الذاكرة عشان يظهر في /admin
+  errlog.add(req.method + ' ' + req.originalUrl, (err && err.message) || err);
   if (req.originalUrl.startsWith('/api/')) {
     return res.status(500).json({ error: 'خطأ في السيرفر' });
   }
