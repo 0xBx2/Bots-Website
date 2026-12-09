@@ -16,9 +16,21 @@ const { initDb, getDb } = require('../lib/db');
 const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
 const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
+const viewOnce = require('../lib/view-once');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
+
+// مكتبة تنزيل الميديا بتنده ctx.logger.info في مسار إعادة الطلب — بنسكّته
+// بدل ما نطبع أي حاجة مش مفيدة
+const quietLogger = {
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+  debug: () => {},
+  trace: () => {},
+  child: () => quietLogger,
+};
 
 function banner() {
   const name = ['HAY', 'DRA'].join('');
@@ -125,7 +137,7 @@ async function start() {
   }
 
   const makeWASocket = baileys.default || baileys.makeWASocket;
-  const { useMultiFileAuthState, fetchLatestBaileysVersion, Browsers } = baileys;
+  const { useMultiFileAuthState, fetchLatestBaileysVersion, Browsers, downloadMediaMessage, getContentType } = baileys;
 
   if (typeof makeWASocket !== 'function' || typeof useMultiFileAuthState !== 'function') {
     console.error('  haydraxbaileys مش مصدّرة makeWASocket/useMultiFileAuthState — الإصدار غلط');
@@ -278,6 +290,84 @@ async function start() {
         if (entry.sentIds.size > 200) entry.sentIds.delete(entry.sentIds.values().next().value);
       };
 
+      /**
+       * رسالة «مشاهدة مرة واحدة»: لو الحفظ مفتوح للرقم ده بننزّلها، بنحفظها في
+       * data/viewonce/<id>/، ونبعتها لشات «الرسائل لنفسي» بنفس نوعها.
+       * أي فشل (تنزيل، ديسك، إرسال) بيتسجل وخلاص — البوت ما بيقعش.
+       */
+      async function handleViewOnce({ msg, kind, media }) {
+        const sdir = sessionDir(session.id);
+        if (!viewOnce.isViewOnceOn(sdir)) {
+          console.log(`  (مشاهدة مرة واحدة اتخطّت — الحفظ مقفول لـ ${session.label})`);
+          return;
+        }
+        if (typeof downloadMediaMessage !== 'function') {
+          console.log('  (مشاهدة مرة واحدة اتخطّت — المكتبة المسطّبة مفيهاش downloadMediaMessage)');
+          return;
+        }
+        const declared = viewOnce.mediaSize(media);
+        if (declared > viewOnce.MAX_BYTES) {
+          console.log(
+            `  (مشاهدة مرة واحدة اتخطّت — حجمها ${Math.round(declared / 1048576)} ميجا أكبر من الحد) — ${session.label}`
+          );
+          return;
+        }
+
+        let buffer;
+        try {
+          buffer = await downloadMediaMessage(
+            msg,
+            'buffer',
+            {},
+            { reuploadRequest: sock.updateMediaMessage, logger: quietLogger }
+          );
+        } catch (err) {
+          console.error(`  مش قادر أنزّل رسالة مشاهدة مرة واحدة (${session.label}):`, err.message);
+          return;
+        }
+        if (!buffer || !buffer.length) {
+          console.error(`  تنزيل رسالة مشاهدة مرة واحدة رجع فاضي (${session.label})`);
+          return;
+        }
+        if (buffer.length > viewOnce.MAX_BYTES) {
+          console.log(`  (مشاهدة مرة واحدة اتخطّت بعد التنزيل — الحجم أكبر من الحد) — ${session.label}`);
+          return;
+        }
+
+        let file;
+        try {
+          file = viewOnce.saveMedia({
+            sessionId: session.id,
+            messageId: msg.key && msg.key.id,
+            kind,
+            mimetype: media.mimetype,
+            buffer,
+          });
+        } catch (err) {
+          console.error(`  مش قادر أحفظ رسالة مشاهدة مرة واحدة (${session.label}):`, err.message);
+          return;
+        }
+
+        const me = (state.creds && state.creds.me) || {};
+        const target = me.id ? bareJid(me.id) : null;
+        if (!target) {
+          console.error(`  محفوظة على الديسك بس مفيش رقم للحساب عشان أبعت لنفسي (${session.label}): ${file}`);
+          return;
+        }
+
+        try {
+          const content =
+            kind === 'audio'
+              ? { audio: buffer, mimetype: media.mimetype || 'audio/ogg', ptt: !!media.ptt }
+              : { [kind]: buffer, caption: viewOnce.CAPTION };
+          const sent = await sock.sendMessage(target, content);
+          rememberSent(sent);
+          console.log(`  ✓ مشاهدة مرة واحدة اتحفظت واتبعتت لنفسي (${session.label}): ${path.basename(file)}`);
+        } catch (err) {
+          console.error(`  محفوظة على القرص بس مش قادر أبعتا (${session.label}):`, err.message, file);
+        }
+      }
+
       sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
         for (const msg of messages) {
@@ -288,12 +378,24 @@ async function start() {
           // رد البوت نفسه لو رجع له echo: متجاهل بالـ id
           if (msg.key.id && entry.sentIds.has(msg.key.id)) continue;
 
+          const fromSelf = !!msg.key.fromMe && selfJids(sock, state.creds).has(bareJid(jid));
           if (msg.key.fromMe) {
             // مسموح بس في شات «الرسائل لنفسي» لنفس حساب البوت —
             // رسايله لغيره ما تتحسبش أوامر
-            if (!selfJids(sock, state.creds).has(bareJid(jid))) continue;
+            if (!fromSelf) continue;
             // حد أمان لو الإرسال رجع من غير id وحصل لف
             if (!entry.selfBudget.allow()) continue;
+          }
+
+          // رسايل «مشاهدة مرة واحدة»: بتنحفظ قبل أي تعامل مع النص
+          const opened = viewOnce.unwrapContent(msg.message);
+          const kind = viewOnce.contentKind(opened.node, getContentType);
+          const mediaKey = kind && Object.keys(viewOnce.KINDS).find((k) => viewOnce.KINDS[k] === kind);
+          const media = mediaKey && opened.node ? opened.node[mediaKey] : null;
+          if (media && (opened.viewOnce || media.viewOnce === true)) {
+            await handleViewOnce({ msg, kind, media });
+          } else if (opened.viewOnce) {
+            console.log(`  (رسالة مشاهدة مرة واحدة من نوع مش مدعوم اتخطّت — ${session.label})`);
           }
 
           const text = extractText(msg.message).trim();
@@ -322,7 +424,7 @@ async function start() {
             continue;
           }
           try {
-            await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt });
+            await command.run({ sock, msg, args, text, reply, commands, prefix: PREFIX, startedAt, dir, session, fromSelf });
           } catch (err) {
             console.error('  خطأ في الأمر:', command.name, err.message);
             reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');
