@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, memberTag, accountJids, bareJid } = require('../lib/group');
+const { groupGuard, memberTag, mentionForms, accountJids, bareJid } = require('../lib/group');
 
 /** عضوين مختلفين بالعشوائي — بترجع null لو الجروب أقل من اتنين */
 function pickTwo(ids) {
@@ -23,7 +23,19 @@ module.exports = {
   async run({ sock, msg, reply, fromSelf }) {
     const g = await groupGuard({ sock, msg, reply, fromSelf, needBotAdmin: false });
     if (!g) return;
-    const pair = pickTwo(g.participants.map((p) => p.id).filter(Boolean));
+    // الأعضاء من groupMetadata لحظة التنفيذ (مفيش كاش ولا ملف محفوظ)، بنشيل
+    // أي مدخل من غير id وبنوحّد الشخص اللي بييجي مرتين (LID + رقم) عشان ما
+    // يتجوّزش مع نفسه.
+    const seen = new Set();
+    const ids = [];
+    for (const p of g.participants || []) {
+      if (!p || !p.id) continue;
+      const key = bareJid(p.phoneNumber || p.lid || p.id) || p.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ids.push(p.id);
+    }
+    const pair = pickTwo(ids);
     if (!pair) return reply('محتاج عضوين على الأقل في الجروب.');
     // حساب البوت نفسه بيتذكر برقمه العادي (PN) مش بالـLID: في الجروبات اللي
     // بقت بتتكلم LID، لولا كده كان بيتذكر كـ«العضو» من غير ما يبان مين هو.
@@ -34,7 +46,13 @@ module.exports = {
     const b = await memberTag(sock, g.participants, asPn(pair[1]));
     const body = `جواز النهاردة: ${a.text} 💞 ${b.text}`;
     try {
-      await sock.sendMessage(g.jid, { text: body, mentions: [a.jid, b.jid] }, { quoted: msg });
+      const mentions = [
+        ...new Set([
+          ...mentionForms(g.participants, a.jid, asPn(pair[0])),
+          ...mentionForms(g.participants, b.jid, asPn(pair[1])),
+        ]),
+      ];
+      await sock.sendMessage(g.jid, { text: body, mentions }, { quoted: msg });
     } catch (err) {
       reply(`مش قادر أبعت: ${err.message}`);
     }
