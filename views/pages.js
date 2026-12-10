@@ -920,7 +920,13 @@ function signup() {
       <div class="field"><label for="name">الاسم</label><input id="name" name="name" class="input" autocomplete="name" required></div>
       <div class="field"><label for="email">البريد الإلكتروني</label><input id="email" name="email" class="input mono" type="email" dir="ltr" autocomplete="email" required></div>
       <div class="field"><label for="password">كلمة السر</label><input id="password" name="password" class="input" type="password" autocomplete="new-password" minlength="8" required>
-        <p class="hint">٨ أحرف على الأقل.</p></div>`,
+        <p class="hint">٨ أحرف على الأقل.</p></div>
+      <div class="field field--check">
+        <label for="terms">
+          <input id="terms" name="terms" type="checkbox" value="on" required>
+          <span>أوافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a> وعلى <a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>.</span>
+        </label>
+      </div>`,
     submit: 'إنشاء الحساب',
     footer: 'عندك حساب بالفعل؟ <a href="/login">تسجيل الدخول</a>',
     side: `

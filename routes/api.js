@@ -187,6 +187,15 @@ module.exports = function apiRouter(ctx) {
     if (!EMAIL_RE.test(email)) return fail(res, 400, 'البريد الإلكتروني مش صحيح');
     if (password.length < 8) return fail(res, 400, 'كلمة السر لازم ٨ أحرف على الأقل');
 
+    // موافقة صريحة على الشروط وسياسة الخصوصية — السيرفر بيتحقق بنفسه
+    // مش بس الـcheckbox في الصفحة
+    const agreed = ['on', '1', 'true', 'yes'].includes(
+      String((req.body && req.body.terms) || '').trim().toLowerCase()
+    );
+    if (!agreed) {
+      return fail(res, 400, 'لازم توافق على شروط الاستخدام وسياسة الخصوصية عشان تعمل حساب', 'terms');
+    }
+
     // بنهش كلمة السر قبل أي فحص للبريد: نفس الوقت ونفس الرد سواء البريد جديد
     // أو مسجل، فمحدش يعرف مين عنده حساب من هنا.
     const passwordHash = await auth.hashPassword(password);
@@ -220,6 +229,7 @@ module.exports = function apiRouter(ctx) {
       passwordHash,
       verifyToken,
       verifyExpires: Date.now() + VERIFY_TTL_MS,
+      termsAcceptedAt: Date.now(),
     });
 
     let link;
