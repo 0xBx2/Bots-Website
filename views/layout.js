@@ -77,7 +77,12 @@ const MARK = `
   <path d="M11 17.4L29 14.6V22.1L11 24.9V17.4Z" fill="var(--accent)"/>
 </svg>`;
 
-function head({ title, description }) {
+function head({ title, description, canonical = '', noindex = false, jsonLd = '' }) {
+  // canonical: لينك الصفحة الرسمي (من غير query) — جوجل بيعرف بيه الصفحة الأصلية
+  const canonicalTag = canonical ? `\n<link rel="canonical" href="${esc(canonical)}">` : '';
+  // صفحات الحساب والأدوات مش للفهرسة
+  const robotsTag = noindex ? '\n<meta name="robots" content="noindex,follow">' : '';
+  const ldTag = jsonLd ? `\n<script type="application/ld+json">${jsonLd}</script>` : '';
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -85,6 +90,7 @@ function head({ title, description }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${description}">
+${canonicalTag}${robotsTag}${ldTag}
 <meta name="theme-color" content="#08090B">
 <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
 <link rel="stylesheet" href="${asset('/css/fonts.css')}">
@@ -168,7 +174,7 @@ function footer() {
 /**
  * قالب الصفحة الموحّد.
  */
-function layout({ title, description = 'منصة حَيدرة — كود اقتران لرقم واتساب من المتصفح.', active = '', body, user = null, mock = null, scripts = [] }) {
+function layout({ title, description = 'منصة حَيدرة — كود اقتران لرقم واتساب من المتصفح.', active = '', body, user = null, mock = null, scripts = [], canonical = '', noindex = false, jsonLd = '' }) {
   // mock: null = وضع حقيقي، 'env' = WHATSAPP_MOCK=1، 'lib' = المكتبة مش متاحة
   const mockStrip = mock === 'env'
     ? 'وضع تجريبي مفعّل (WHATSAPP_MOCK=1) — أكواد الاقتران وهمية ومش هتوصل بواتساب'
@@ -178,7 +184,7 @@ function layout({ title, description = 'منصة حَيدرة — كود اقت�
   const tags = ['/js/motion.js', '/js/app.js', ...scripts]
     .map((src) => `<script type="module" src="${asset(src)}"></script>`)
     .join('\n');
-  return `${head({ title, description })}
+  return `${head({ title, description, canonical, noindex, jsonLd })}
 <body data-page="${active}">
 <div class="bg-grid" aria-hidden="true"></div>
 ${header({ active, user })}

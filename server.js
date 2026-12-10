@@ -13,6 +13,8 @@ const sessionStatus = require('./lib/session-status');
 const errlog = require('./lib/errlog');
 const pagesRouter = require('./routes/pages');
 const apiRouter = require('./routes/api');
+const seoRouter = require('./routes/seo');
+const seo = require('./lib/seo');
 const config = require('./lib/config');
 
 // أي ملف بيكتبه السيرفر (قاعدة البيانات، ملفات الجلسات، سر الجلسات) بيتعمل
@@ -129,6 +131,13 @@ app.use(
 );
 app.use(auth.attachUser);
 
+// أصل الموقع ولينك canonical لكل صفحة، بيتحسبوا مرة واحدة هنا من BASE_URL
+app.use((req, res, next) => {
+  res.locals.origin = seo.origin(req);
+  res.locals.canonical = seo.canonicalFor(req);
+  next();
+});
+
 // دخول تجريبي للعرض فقط: لازم DEMO_LOGIN=1 و NODE_ENV=development صراحة.
 // أي وضع تاني (production أو NODE_ENV مش متظبط) الباب ده مقفول.
 if (String(process.env.DEMO_LOGIN || '') === '1' && config.isDev()) {
@@ -172,7 +181,10 @@ process.on('uncaughtException', (err) => {
 const ctx = { manager, baseUrl: BASE_URL, isMock: () => manager.mock, mockReason: () => manager.mockReason };
 
 app.use('/api', apiRouter(ctx));
-app.use('/', pagesRouter(ctx));
+// robots.txt و sitemap.xml وملف تحقق Search Console قبل راوتر الصفحات
+const pages = pagesRouter(ctx);
+app.use(seoRouter({ pages }));
+app.use('/', pages);
 
 app.use((err, req, res, next) => {
   const status = Number(err && (err.status || err.statusCode)) || 500;

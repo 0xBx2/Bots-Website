@@ -37,7 +37,7 @@ const PAY = {
 module.exports = function pagesRouter(ctx) {
   const router = express.Router();
 
-  function render(res, { title, description, active, body, scripts = [] }) {
+  function render(res, { title, description, active, body, scripts = [], noindex = false, jsonLd = '' }) {
     res.type('html').send(
       layout({
         title,
@@ -47,8 +47,41 @@ module.exports = function pagesRouter(ctx) {
         user: res.locals.user,
         mock: ctx.mockReason(),
         scripts,
+        // لينك الصفحة الرسمي — بيتحسب في server.js من BASE_URL
+        canonical: res.locals.canonical,
+        noindex,
+        jsonLd,
       })
     );
+  }
+
+  /**
+   * بيانات Schema.org للصفحة الرئيسية: المنصة كمنظمة + الموقع نفسه.
+   * بتتبني من أصل الموقع الحقيقي عشان الـ ids تطابق الدومين.
+   */
+  function siteJsonLd(origin) {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Organization',
+          '@id': `${origin}/#organization`,
+          name: 'حَيدرة',
+          alternateName: 'HAYDRA',
+          url: `${origin}/`,
+          logo: `${origin}/img/favicon.svg`,
+        },
+        {
+          '@type': 'WebSite',
+          '@id': `${origin}/#website`,
+          name: 'حَيدرة',
+          alternateName: 'HAYDRA',
+          url: `${origin}/`,
+          inLanguage: 'ar',
+          publisher: { '@id': `${origin}/#organization` },
+        },
+      ],
+    }).replace(/</g, '\\u003c');
   }
 
   router.get('/', (req, res) => {
@@ -57,6 +90,7 @@ module.exports = function pagesRouter(ctx) {
       description: 'منصة حَيدرة تمنحك كود اقتران لرقم واتساب من المتصفح، بدون QR، مع لوحة تحكم لإدارة الجلسات.',
       active: 'home',
       body: pages.home({ user: res.locals.user }),
+      jsonLd: siteJsonLd(res.locals.origin || ''),
     });
   });
 
@@ -135,6 +169,8 @@ module.exports = function pagesRouter(ctx) {
           body: pages.notFound(),
           user: res.locals.user,
           mock: ctx.mockReason(),
+          canonical: res.locals.canonical,
+          noindex: true,
         })
       );
       return;
@@ -148,6 +184,7 @@ module.exports = function pagesRouter(ctx) {
 
     render(res, {
       title: 'الإدارة — حَيدرة',
+      noindex: true,
       description: 'إدارة المستخدمين وتفعيل الخطة غير المحدودة.',
       active: 'admin',
       body: pages.admin({
@@ -173,6 +210,7 @@ module.exports = function pagesRouter(ctx) {
     const rows = sessions.listForUser(res.locals.user.id);
     render(res, {
       title: 'لوحة التحكم — حَيدرة',
+      noindex: true,
       description: 'إدارة أرقام واتساب المرتبطة بالبوت.',
       active: 'dashboard',
       body: pages.dashboard({
@@ -188,6 +226,7 @@ module.exports = function pagesRouter(ctx) {
   router.get('/signup', (req, res) => {
     render(res, {
       title: 'إنشاء حساب — حَيدرة',
+      noindex: true,
       description: 'أنشئ حسابك المجاني في منصة حَيدرة.',
       active: 'signup',
       body: pages.signup(),
@@ -199,6 +238,7 @@ module.exports = function pagesRouter(ctx) {
     const next = safeNext(req.query.next);
     render(res, {
       title: 'تسجيل الدخول — حَيدرة',
+      noindex: true,
       description: 'ادخل على حسابك في منصة حَيدرة.',
       active: 'login',
       body: pages.login({ next }),
@@ -209,6 +249,7 @@ module.exports = function pagesRouter(ctx) {
   router.get('/forgot', (req, res) => {
     render(res, {
       title: 'استعادة كلمة السر — حَيدرة',
+      noindex: true,
       description: 'اطلب رابط لاستعادة كلمة السر في منصة حَيدرة.',
       active: 'login',
       body: pages.forgot(),
@@ -224,6 +265,7 @@ module.exports = function pagesRouter(ctx) {
     const valid = Boolean(row && row.reset_expires && row.reset_expires >= Date.now());
     render(res, {
       title: 'كلمة سر جديدة — حَيدرة',
+      noindex: true,
       description: 'حدد كلمة سر جديدة لحسابك في منصة حَيدرة.',
       active: 'login',
       body: pages.reset({ status: valid ? 'form' : 'invalid', token: valid ? resetToken : '' }),
@@ -245,7 +287,9 @@ module.exports = function pagesRouter(ctx) {
   function renderVerify(res, { status, user, token }) {
     render(res, {
       title: 'تفعيل البريد — حَيدرة',
+      description: 'تفعيل بريد حسابك في منصة حَيدرة.',
       active: 'verify',
+      noindex: true,
       body: pages.verify({
         status,
         email: user ? user.email : '',
@@ -274,7 +318,15 @@ module.exports = function pagesRouter(ctx) {
 
   router.use((req, res) => {
     res.status(404).type('html').send(
-      layout({ title: 'الصفحة مش موجودة — حَيدرة', active: '', body: pages.notFound(), user: res.locals.user, mock: ctx.mockReason() })
+      layout({
+        title: 'الصفحة مش موجودة — حَيدرة',
+        active: '',
+        body: pages.notFound(),
+        user: res.locals.user,
+        mock: ctx.mockReason(),
+        canonical: res.locals.canonical,
+        noindex: true,
+      })
     );
   });
 
