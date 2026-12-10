@@ -116,14 +116,13 @@ function sessionDeleted(id) {
 /**
  * سباق الموقع والبوت: الموقع بيمسح مجلد الجلسة على طول بعد ما يعلّمها 'removed'،
  * والبوت ممكن يكون لسه بيكتب فيه (creds/keys) فيرجّعه تاني. البوت بيقفل السوكيت
- * وبعدها بيمسح المجلد بنفسه — فآخر واحد بيقفل هو اللي بيسيب الديسك نضيف. وبيتشال
- * معاه ميديا «مشاهدة مرة واحدة» المحفوظة للرقم ده.
+ * وبعدها بيمسح المجلد بنفسه — فآخر واحد بيقفل هو اللي بيسيب الديسك نضيف.
+ * ميديا «مشاهدة مرة واحدة» (data/viewonce) مش بتتمسح مع الجلسة — بتفضل على الديسك.
  */
 function cleanupDeletedSession(id) {
   if (!sessionDeleted(id)) return;
   try {
     fs.rmSync(sessionDir(id), { recursive: true, force: true });
-    fs.rmSync(path.join(viewOnce.VIEWONCE_DIR, String(id)), { recursive: true, force: true });
     console.log('  مسحنا ملفات جلسة اتشالت من المنصة:', id);
   } catch (err) {
     console.error('  مش قادر أمسح ملفات الجلسة', id, err && err.message ? err.message : err);
@@ -508,6 +507,20 @@ async function start() {
       };
 
       /**
+       * رقم اللي بعت الرسالة بالصيغة اللي البوت بيستخدمها للحسابات (أرقام بس).
+       * بندوّر على أول jid عادي (PN) بين بدائل المفتاح — لو كله LID بيرجع فاضي.
+       */
+      function senderPhoneOf(msg) {
+        const key = (msg && msg.key) || {};
+        const candidates = [key.participant, key.participantAlt, key.remoteJid, key.remoteJidAlt];
+        for (const jid of candidates) {
+          const phone = viewOnce.phoneFromJid(jid);
+          if (phone) return phone;
+        }
+        return '';
+      }
+
+      /**
        * رسالة «مشاهدة مرة واحدة»: لو الحفظ مفتوح للرقم ده بننزّلها، بنحفظها في
        * data/viewonce/<id>/، ونبعتها لشات «الرسائل لنفسي» بنفس نوعها.
        * أي فشل (تنزيل، ديسك، إرسال) بيتسجل وخلاص — البوت ما بيقعش.
@@ -555,6 +568,7 @@ async function start() {
         try {
           file = viewOnce.saveMedia({
             sessionId: session.id,
+            phone: senderPhoneOf(msg),
             messageId: msg.key && msg.key.id,
             kind,
             mimetype: media.mimetype,
