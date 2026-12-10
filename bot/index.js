@@ -130,6 +130,17 @@ function cleanupDeletedSession(id) {
 }
 
 /**
+ * الجلسة اتشالت من المنصة؟ بننضّف مجلدها ونرجّع true عشان اللي بينده يوقف.
+ * connect() بتناديها بعد كل await: الموقع بيمسح المجلد في أي لحظة، وأي كتابة
+ * بعده (ملفات الاعتماد، هوية الجهاز) بترجّعه تاني من الصفر.
+ */
+function stopIfDeleted(id) {
+  if (!sessionDeleted(id)) return false;
+  cleanupDeletedSession(id);
+  return true;
+}
+
+/**
  * الملفات اللي اتكتبت قبل الـ umask كانت 0644 — بنقفلها مرة واحدة عند التشغيل.
  * أي حاجة تفشل بتتخطى، ومفيش أي قراءة أو كتابة للمحتوى هنا.
  */
@@ -409,23 +420,65 @@ async function start() {
     console.log(`  ↻ ${session.label} هنحاول تاني بعد ${Math.round(delay / 1000)} ثانية`);
   }
 
+  /**
+   * بيلغي اتصال جلسة: بيعلّم إنه ملغي، بيقفل السوكيت، وبيشيل مكانه في active.
+   * اللي جوه connect() بيتأكد بعد كل await إنه لسه هو صاحب المكان وإنه مش ملغي،
+   * فالاتصال القديم ما يقدرش يكمل ويكتب ملفات بعد ما الجلسة تتشال.
+   */
+  function cancelEntry(id, entry, reason) {
+    if (!entry) return;
+    entry.cancelled = true;
+    entry.state = 'cancelled';
+    try {
+      entry.sock?.end?.(undefined);
+    } catch {
+      /* مقفول أصلًا */
+    }
+    if (active.get(id) === entry) active.delete(id);
+    console.log(`  (قفلنا ${entry.label || id}${reason ? ' — ' + reason : ''})`);
+  }
+
   async function connect(session) {
+    // حساب اتشال من المنصة: مفيش أي كتابة على الديسك ولا اتصال
+    if (stopIfDeleted(session.id)) {
+      console.log(`  تخطي ${session.label}: الجلسة اتشالت من المنصة`);
+      return;
+    }
     const dir = sessionDir(session.id);
     if (!fs.existsSync(dir)) {
       console.log(`  تخطي ${session.label}: ملفات الجلسة مش موجودة في ${dir}`);
       return;
     }
-    // المكان بيتحجز قبل أي await: عمرها ما يبقى فيه اتصالين على نفس ملفات الاعتماد
-    if (active.has(session.id) || retries.has(session.id)) return;
+    // اتصال قديم لسه شايل المكان: لو ملغي بنقفله ونشيله، ولو شغال فعلًا بنسيب
+    const prev = active.get(session.id);
+    if (prev) {
+      if (!prev.cancelled) return;
+      cancelEntry(session.id, prev, 'اتلغى قبل المحاولة الجديدة');
+    }
+    if (retries.has(session.id)) return;
 
     const entry = {
       sock: null,
       state: 'connecting',
+      cancelled: false,
+      label: session.label,
       phone: session.phone,
       // ids الرسايل اللي البوت نفسه بعتها — عشان ما يردّش على ردّه
       selfBudget: makeSelfBudget(),
     };
     active.set(session.id, entry);
+
+    /**
+     * لسه إحنا الاتصال الشرعي للجلسة دي؟ بنتنادى بعد كل await مهم.
+     * لو الجلسة اتشالت أو حد تاني خد مكانا: بنلغي ونقفل، وبنسيب أي كتابة جاية.
+     */
+    const alive = () => {
+      if (entry.cancelled || active.get(session.id) !== entry) return false;
+      if (!sessionDeleted(session.id)) return true;
+      cancelEntry(session.id, entry, 'الجلسة اتشالت من المنصة');
+      cleanupDeletedSession(session.id);
+      return false;
+    };
 
     // الموقع بيسيب السوكيت مفتوح ~1.5 ثانية بعد الربط قبل ما يسلّم الجلسة للبوت.
     // لو دخلنا في اللحظة دي بيبقى فيه سوكيتين على نفس ملفات الاعتماد.
@@ -433,10 +486,21 @@ async function start() {
     if (handoff > 0) {
       console.log(`  ⏳ ${session.label} اتـربط لسه — هستنى ${Math.ceil(handoff / 1000)} ثانية لحد ما الموقع يسلّم`);
       await new Promise((resolve) => setTimeout(resolve, handoff));
+      // الموقع كان ممكن يمسح المجلد واحنا مستنيين
+      if (!alive()) return;
     }
     try {
       const { state, saveCreds } = await useMultiFileAuthState(dir);
+      // useMultiFileAuthState بتعمل المجلد لو مش موجود — بنتأكد بعدها
+      if (!alive()) return;
+      // أي كتابة على مفاتيح الجلسة بعد الحذف بترجّع المجلد، فبنمنعها من هنا
+      const keysSet = state.keys.set.bind(state.keys);
+      state.keys.set = async (...args) => {
+        if (entry.cancelled || sessionDeleted(session.id)) return undefined;
+        return keysSet(...args);
+      };
       const version = await latestVersion();
+      if (!alive()) return;
       const sock = makeWASocket({
         auth: state,
         version,
@@ -446,7 +510,17 @@ async function start() {
       });
 
       entry.sock = sock;
-      sock.ev.on('creds.update', saveCreds);
+      // جلسة اتشالت أو اتصال تاني خد المكان في نفس اللحظة: بنقفل السوكيت ده
+      if (!alive()) return;
+      // ملفات الاعتماد مش بتتكتب لحساب اتشال (saveCreds بتنشئ المجلد من تاني)
+      sock.ev.on('creds.update', async () => {
+        if (entry.cancelled || sessionDeleted(session.id)) return;
+        try {
+          await saveCreds();
+        } catch (err) {
+          console.error(`  مش قادر أحفظ اعتماد ${session.label}:`, err.message);
+        }
+      });
 
       // رفض المكالمات لو صاحب الرقم شغّل .anticall
       sock.ev.on('call', async (calls) => {
@@ -464,6 +538,8 @@ async function start() {
 
       sock.ev.on('connection.update', (update) => {
         if (update.connection === 'open') {
+          // جلسة اتشالت أو اتصال تاني خد المكان: بنقفل ومش بنكمل
+          if (!alive()) return;
           entry.state = 'connected';
           failures.delete(session.id);
           console.log(`  ✓ ${session.label} (+${session.phone}) متصل`);
@@ -483,6 +559,12 @@ async function start() {
             console.log(`  (اتجاهل إغلاق قديم لـ ${session.label})`);
             return;
           }
+          // الجلسة اتشالت من المنصة: بنلغي الاتصال ده وننضّف، ومفيش إعادة محاولة
+          if (sessionDeleted(session.id)) {
+            cancelEntry(session.id, entry, 'الجلسة اتشالت من المنصة');
+            cleanupDeletedSession(session.id);
+            return;
+          }
           entry.state = 'disconnected';
           active.delete(session.id);
           console.log(`  × ${session.label} انقطع${loggedOut ? ' (الجهاز اتفصل من الموبايل)' : ''}`);
@@ -494,6 +576,7 @@ async function start() {
             if (!sessionDeleted(session.id)) markSessionDisconnected(session.id, 'الجهاز اتفصل من الموبايل');
             return;
           }
+          // جلسة اتشالت من المنصة: مفيش إعادة محاولة ولا مجلد جديد
           const attempt = (failures.get(session.id) || 0) + 1;
           failures.set(session.id, attempt);
           scheduleReconnect(session, attempt);
@@ -505,20 +588,6 @@ async function start() {
         const id = sent && sent.key && sent.key.id;
         if (id) seen.add(id);
       };
-
-      /**
-       * رقم اللي بعت الرسالة بالصيغة اللي البوت بيستخدمها للحسابات (أرقام بس).
-       * بندوّر على أول jid عادي (PN) بين بدائل المفتاح — لو كله LID بيرجع فاضي.
-       */
-      function senderPhoneOf(msg) {
-        const key = (msg && msg.key) || {};
-        const candidates = [key.participant, key.participantAlt, key.remoteJid, key.remoteJidAlt];
-        for (const jid of candidates) {
-          const phone = viewOnce.phoneFromJid(jid);
-          if (phone) return phone;
-        }
-        return '';
-      }
 
       /**
        * رسالة «مشاهدة مرة واحدة»: لو الحفظ مفتوح للرقم ده بننزّلها، بنحفظها في
@@ -568,7 +637,8 @@ async function start() {
         try {
           file = viewOnce.saveMedia({
             sessionId: session.id,
-            phone: senderPhoneOf(msg),
+            // اسم الملف برقم الحساب اللي وصلت عليه الميديا (مش رقم اللي بعتها)
+            phone: session.phone,
             messageId: msg.key && msg.key.id,
             kind,
             mimetype: media.mimetype,
@@ -809,6 +879,12 @@ async function start() {
 
       console.log(`  تشغيل ${session.label} (+${session.phone})…`);
     } catch (err) {
+      // جلسة اتشالت في نص التشغيل: مفيش إعادة محاولة ومفيش كتابة حالة
+      if (sessionDeleted(session.id)) {
+        cancelEntry(session.id, entry, 'الجلسة اتشالت من المنصة');
+        cleanupDeletedSession(session.id);
+        return;
+      }
       active.delete(session.id);
       status.markDisconnected(session.id, err.message);
       const attempt = (failures.get(session.id) || 0) + 1;
@@ -843,14 +919,9 @@ async function start() {
 
       for (const [id, entry] of active) {
         if (ids.has(id)) continue;
-        try {
-          entry.sock?.end?.(undefined);
-        } catch {
-          /* مقفول أصلًا */
-        }
-        active.delete(id);
+        // اتصال جلسة اتشالت: بنلغيه ونقفل سوكيته، وبعدها ننضّف مجلدها
+        cancelEntry(id, entry, 'الجلسة اتشالت من المنصة');
         failures.delete(id);
-        status.markDisconnected(id, 'الجلسة اتشالت من المنصة');
         cleanupDeletedSession(id);
         console.log('  وقفنا جلسة اتشالت من المنصة:', id);
       }
