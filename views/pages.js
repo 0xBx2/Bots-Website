@@ -562,11 +562,6 @@ function commandsPage({ groups, prefix }) {
   <div class="wrap">
     <div class="panel cmd-legend" data-reveal>
       <div class="cmd-legend-item">
-        <span class="cmd-label mono">البادئة</span>
-        <span class="cmd-legend-value mono" dir="ltr">${esc(prefix)}</span>
-        <p>كل أمر بيبدأ بالبادئة. تقدر تغيّرها من <span class="mono">BOT_PREFIX</span> في ملف <span class="mono">.env</span>.</p>
-      </div>
-      <div class="cmd-legend-item">
         <span class="cmd-label mono">الشكل</span>
         <span class="cmd-legend-value mono" dir="ltr">${esc(prefix)}command [args]</span>
         <p>الأمر والبادئة مش حساسين لحالة الحروف، والأسماء العربية شغالة زي الإنجليزية.</p>
