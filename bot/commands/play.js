@@ -4,8 +4,9 @@
  * .play — بتحمّل الأغنية (صوت) وتبعت البوستر بتاعها مع الاسم والفنان.
  *
  * كل حاجة بتشتغل محليًا بأداة yt-dlp على السيرفر نفسه: مفيش أي API خارجي ولا
- * مفتاح ولا سيرفر وسيط. الصوت بيتنزّل زي ما هو (m4a/webm/ogg) من غير أي تحويل،
- * فمش محتاجين ffmpeg خالص.
+ * مفتاح ولا سيرفر وسيط. الصوت بيتنزّل زي ما هو (m4a/webm/ogg) من غير أي إعادة
+ * ترميز. اللي بييجي من HLS (ساوند كلاود) بيطلع MP4 مقسّم وواتساب مش بيشغّله،
+ * فبنحوّله m4a عادي بـ ffmpeg بـ copy بس (من غير ما نعيد ترميز الصوت).
  *
  * الأداة بتتلقى في أول استخدام لو مش موجودة، وبتتحفظ في data/bin عشان تفضل
  * بعد أي رفع جديد للملفات.
@@ -415,8 +416,7 @@ async function fetchPoster(url) {
   }
 }
 
-/** نوع الملف من أول بايتات الصوت — من غير أي مكتبة تحويل. */
-function audioMime(buffer, ext) {
+/** نوع الملف من أول بايتات الصوت — من غير أي مكتبة تحويل. */function audioMime(buffer, ext) {
   if (buffer.length > 12 && buffer.slice(4, 8).toString('latin1') === 'ftyp') return { mime: 'audio/mp4', ext: 'm4a' };
   if (buffer.length > 4 && buffer[0] === 0x1a && buffer[1] === 0x45 && buffer[2] === 0xdf && buffer[3] === 0xa3) {
     return { mime: 'audio/webm', ext: 'webm' };
@@ -425,6 +425,45 @@ function audioMime(buffer, ext) {
   if (buffer.length > 3 && buffer.slice(0, 3).toString('latin1') === 'ID3') return { mime: 'audio/mpeg', ext: 'mp3' };
   if (String(ext || '').toLowerCase() === 'm4a') return { mime: 'audio/mp4', ext: 'm4a' };
   return { mime: 'application/octet-stream', ext: ext || 'bin' };
+}
+
+/** صوت HLS بييجي MP4 مقسّم: بوكسات moof وجدول العينات فاضي. */
+const MOOF = Buffer.from('moof');
+function isFragmented(buffer) {
+  return Buffer.isBuffer(buffer) && buffer.includes(MOOF);
+}
+
+/**
+ * بيحوّل الـ MP4 المقسّم لـ m4a عادي بـ ffmpeg (copy، من غير إعادة ترميز).
+ * واتساب بيقول على الملف المقسّم «Couldn't download audio» لأن جدول العينات
+ * فاضي عنده. لو التحويل فشل أو مفيش ffmpeg بيرجع الملف زي ما هو.
+ */
+function flattenM4a(buffer) {
+  if (!isFragmented(buffer)) return buffer;
+  const sound = require('../lib/soundsticker');
+  const stamp = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const inFile = path.join(ytTmpDir(), `play-${stamp}.m4a`);
+  const outFile = path.join(ytTmpDir(), `play-${stamp}-flat.m4a`);
+  try {
+    fs.writeFileSync(inFile, buffer);
+    const res = spawnSync(
+      sound.ffmpeg(),
+      ['-v', 'error', '-y', '-i', inFile, '-c', 'copy', '-map_chapters', '-1', '-movflags', '+faststart', '-f', 'mp4', outFile],
+      { timeout: 60000, env: ytEnv() }
+    );
+    if (!res || res.status !== 0) {
+      console.error(`  [play] تحويل الصوت المقسّم فشل: ${String((res && res.stderr) || '').replace(/\s+/g, ' ').slice(-300)}`);
+      return buffer;
+    }
+    const flat = fs.readFileSync(outFile);
+    return flat.length && !isFragmented(flat) ? flat : buffer;
+  } catch (err) {
+    console.error('  [play] تحويل الصوت المقسّم فشل:', err.message);
+    return buffer;
+  } finally {
+    try { fs.unlinkSync(inFile); } catch { /* مش موجود */ }
+    try { fs.unlinkSync(outFile); } catch { /* مش موجود */ }
+  }
 }
 
 /** أرقام بفواصل: 1234567 → 1,234,567 */
@@ -516,12 +555,14 @@ module.exports = {
     'اكتب اسم الأغنية أو حط لينك يوتيوب. البوت بيبعت صورة البوستر ومعاها كارت الأغنية ' +
     '(الاسم والفنان/القناة والمدة والمشاهدات واللينك)، وبعدها ملف الصوت نفسه. ' +
     'التنزيل بيحصل على السيرفر بأداة yt-dlp من غير أي API خارجي، والصوت بيتقبل زي ما هو ' +
-    'من غير تحويل فمش محتاج ffmpeg. حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
+    'من غير إعادة ترميز (تحويل الحاوية بس لو جت مقسّمة من HLS). حد أقصى 16 ميجا و20 دقيقة للأغنية الواحدة.',
   usage: '.play [اسم الأغنية أو اللينك]',
   examples: ['.play تملي معاك عمرو دياب', '.play https://youtu.be/xxxxxxx'],
   quota: 'downloads',
   buildCard,
   updateEngine,
+  flattenM4a,
+  isFragmented,
   async run({ sock, msg, args, reply }) {
     const query = String(args.join(' ') || '').trim();
     if (!query) {
@@ -605,7 +646,8 @@ module.exports = {
         return;
       }
 
-      const { mime, ext } = audioMime(audio.stdout, meta.ext);
+      const audioBuf = flattenM4a(audio.stdout);
+      const { mime, ext } = audioMime(audioBuf, meta.ext);
 
       // الكارت زي ما هو بالظبط، بس بيتبعت مرة واحدة: كابشن على البوستر
       if (poster) {
@@ -624,12 +666,13 @@ module.exports = {
       }
 
       try {
-        if (mime.startsWith('audio/')) {
-          await send({ audio: audio.stdout, mimetype: mime, ptt: false });
+        if (mime.startsWith('audio/') && !isFragmented(audioBuf)) {
+          await send({ audio: audioBuf, mimetype: mime, ptt: false });
         } else {
+          // مش صوت عادي، أو لسه مقسّم (مفيش ffmpeg): نبعته كملف يفتح عند الكل
           await send({
-            document: audio.stdout,
-            mimetype: 'application/octet-stream',
+            document: audioBuf,
+            mimetype: mime.startsWith('audio/') ? mime : 'application/octet-stream',
             fileName: safeName(meta.title || 'song', ext),
           });
         }
