@@ -19,9 +19,13 @@ module.exports = {
     // كل منشن بيطلع برقمه الحقيقي — ولو رقم حد مش معروف مابيتكتبش LID خام
     const tags = await memberTags(sock, g.participants, ids);
     const tokens = tags.filter((t) => t.mention).map((t) => t.text);
+    // النص فيه @الرقم، فلازم نفس الرقم يكون في mentions وإلا واتساب ما بيعملش
+    // منشن. وبنضيف كمان شكل الـLID بتاع كل عضو: في الجروبات اللي بقت بتتكلم
+    // LID ده اللي بيخلّي التنبيه يوصل فعلًا.
+    const mentions = [...new Set([...tags.map((t) => t.mention).filter(Boolean), ...ids])];
     const body = [note, '', tokens.join(' ')].join('\n').trim();
     try {
-      await sock.sendMessage(g.jid, { text: body, mentions: ids }, { quoted: msg });
+      await sock.sendMessage(g.jid, { text: body, mentions }, { quoted: msg });
     } catch (err) {
       reply(`مش قادر أبعت: ${err.message}`);
     }
