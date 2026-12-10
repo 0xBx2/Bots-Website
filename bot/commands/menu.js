@@ -45,7 +45,6 @@ const ABOUT = {
   pmblocker: 'Block DMs',
   setwm: 'Set watermark',
   mediafire: 'MediaFire download',
-  github: 'GitHub info',
   prefix: 'Change prefix',
   disable: 'Turn a command off',
   enable: 'Turn a command on',
