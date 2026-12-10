@@ -621,6 +621,11 @@ function adminPage({ me, users, counts, sessions, plans, live = {}, planCounts =
                 ${isMe ? 'disabled title="مش ممكن تشيل الأدمن من حسابك"' : ''}>
           ${u.is_admin ? 'شيل الأدمن' : 'خليه أدمن'}
         </button>
+        <button class="btn btn-xs btn-ghost danger"
+                data-user-delete="${u.id}" data-user-email="${esc(u.email)}" data-user-sessions="${u.session_count}"
+                ${isMe ? 'disabled title="مش ممكن تحذف حسابك"' : ''}>
+          حذف
+        </button>
       </td>
     </tr>`;
   }).join('');
@@ -725,7 +730,7 @@ function adminPage({ me, users, counts, sessions, plans, live = {}, planCounts =
           <tbody>${rows}</tbody>
         </table>
       </div>
-      <p class="admin-note">الخطة بتتغير بضغطة، وصفة الأدمن كمان. كل تغيير بيتسجل في <span class="mono">audit_log</span> باسمك إنت.</p>
+      <p class="admin-note">الخطة بتتغير بضغطة، وصفة الأدمن كمان. «حذف» بيمسح الحساب وأرقامه وملفات جلساتها نهائيًا بعد ما تكتب بريده للتأكيد. كل تغيير بيتسجل في <span class="mono">audit_log</span> باسمك إنت.</p>
     </div>
 
     <div class="panel panel--list">

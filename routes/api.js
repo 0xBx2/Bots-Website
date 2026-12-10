@@ -570,6 +570,44 @@ module.exports = function apiRouter(ctx) {
     res.json({ ok: true, user: { id: target.id, isAdmin: !!want } });
   });
 
+  // حذف حساب نهائيًا مع أرقامه وملفات جلساته. بيتطلب تأكيد بكتابة بريد الحساب
+  router.post('/admin/users/:id/delete', async (req, res) => {
+    if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
+    if (!req.user.isAdmin) return fail(res, 404, 'الصفحة مش موجودة', 'not_found');
+
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'مستخدم غير صحيح');
+    // ما ينفعش تمسح حسابك إنت
+    if (id === req.user.id) return fail(res, 400, 'مش ممكن تحذف حسابك', 'self');
+    const target = db.users.byId(id);
+    if (!target) return fail(res, 404, 'المستخدم مش موجود');
+
+    // تأكيد من السيرفر نفسه: لازم يتكتب بريد الحساب بالظبط
+    const typed = String((req.body && req.body.confirmEmail) || '').trim().toLowerCase();
+    if (!typed || typed !== String(target.email).toLowerCase()) {
+      return fail(res, 400, 'اكتب بريد الحساب صح عشان تأكد الحذف', 'confirm');
+    }
+
+    // نوقف كل أرقامه ونمسح ملفات جلساتها قبل ما نمسح الصفوف
+    const owned = db.sessions.listForUser(target.id);
+    for (const row of owned) {
+      try {
+        await manager.stop(row.id);
+      } catch {
+        /* الجلسة مش متصلة من العملية دي */
+      }
+      manager.removeFiles(row.id);
+    }
+    db.users.removeWithData(target.id);
+    db.audit.add({
+      userId: req.user.id,
+      action: 'admin.user_delete',
+      meta: JSON.stringify({ target: target.id, email: target.email, sessions: owned.length }),
+      ip: req.ip || null,
+    });
+    res.json({ ok: true, removedSessions: owned.length });
+  });
+
   // فصل رقم من أي حساب (بيسيب الملفات والصف)
   router.post('/admin/sessions/:id/disconnect', async (req, res) => {
     if (!req.user) return fail(res, 401, 'سجّل دخول الأول', 'auth');
