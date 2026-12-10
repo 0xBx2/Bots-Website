@@ -10,10 +10,15 @@
 
 require('dotenv').config();
 
+// البيانات اللي البوت بيكتبها خاصة: إعدادات الأرقام، ميديا «مشاهدة مرة واحدة»،
+// ملفات الجلسات (مفاتيح الاعتماد). الافتراضي على السيرفر 0644/0755 — أي يوزر
+// تاني على الجهاز يقدر يقراها. الـ umask ده بيخلي كل ملف جديد 0600 وكل مجلد 0700.
+process.umask(0o077);
+
 const fs = require('fs');
 const path = require('path');
 const { initDb, getDb } = require('../lib/db');
-const { listLinked, sessionDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
+const { listLinked, sessionDir, sessionsDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
 const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
@@ -75,6 +80,99 @@ function banner() {
   ╚════════════════════════════════════════════╝
   الكود الشغال: ${buildStamp()}
 `);
+}
+
+/**
+ * أخطاء غير متزامنة: أي رفض Promise ما اتلقطش كان بيوقّع العملية كلها،
+ * يعني كل الأرقام بتفصل مرة واحدة. دلوقتي بنسجّله ونكمّل — نفس اللي الموقع
+ * بيعمله — ولو الأخطاء كترت أوي بنقفل عشان الپانل يعيد التشغيل بدل ما نفضل
+ * في حالة غريبة.
+ */
+const crashTimes = [];
+process.on('unhandledRejection', (err) => {
+  console.error('[unhandledRejection]', err && err.stack ? err.stack : err);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err && err.stack ? err.stack : err);
+  const now = Date.now();
+  crashTimes.push(now);
+  while (crashTimes.length && now - crashTimes[0] > 60000) crashTimes.shift();
+  if (crashTimes.length >= 10) {
+    console.error('[uncaughtException] 10 أخطاء في دقيقة — بقفل عشان يتعاد التشغيل');
+    process.exit(1);
+  }
+});
+
+/** الجلسة اتشالت من المنصة؟ (الصف بقى 'removed' أو اتمسح خالص) */
+function sessionDeleted(id) {
+  try {
+    const row = getDb().prepare('SELECT status FROM wa_sessions WHERE id = ?').get(id);
+    return !row || row.status === 'removed';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * سباق الموقع والبوت: الموقع بيمسح مجلد الجلسة على طول بعد ما يعلّمها 'removed'،
+ * والبوت ممكن يكون لسه بيكتب فيه (creds/keys) فيرجّعه تاني. البوت بيقفل السوكيت
+ * وبعدها بيمسح المجلد بنفسه — فآخر واحد بيقفل هو اللي بيسيب الديسك نضيف. وبيتشال
+ * معاه ميديا «مشاهدة مرة واحدة» المحفوظة للرقم ده.
+ */
+function cleanupDeletedSession(id) {
+  if (!sessionDeleted(id)) return;
+  try {
+    fs.rmSync(sessionDir(id), { recursive: true, force: true });
+    fs.rmSync(path.join(viewOnce.VIEWONCE_DIR, String(id)), { recursive: true, force: true });
+    console.log('  مسحنا ملفات جلسة اتشالت من المنصة:', id);
+  } catch (err) {
+    console.error('  مش قادر أمسح ملفات الجلسة', id, err && err.message ? err.message : err);
+  }
+}
+
+/**
+ * الملفات اللي اتكتبت قبل الـ umask كانت 0644 — بنقفلها مرة واحدة عند التشغيل.
+ * أي حاجة تفشل بتتخطى، ومفيش أي قراءة أو كتابة للمحتوى هنا.
+ */
+function tightenPermissions(dataDir) {
+  const chmod = (file, mode) => {
+    try {
+      fs.chmodSync(file, mode);
+    } catch {
+      /* مش قادر أعدّلها: نكمل */
+    }
+  };
+  const sweep = (dir) => {
+    let names = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return;
+    }
+    chmod(dir, 0o700);
+    for (const name of names) {
+      const full = path.join(dir, name);
+      let st;
+      try {
+        st = fs.statSync(full);
+      } catch {
+        continue;
+      }
+      if (st.isDirectory()) sweep(full);
+      else chmod(full, 0o600);
+    }
+  };
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dataDir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    if (name.endsWith('.json') || name === 'cookies.txt') chmod(path.join(dataDir, name), 0o600);
+  }
+  sweep(path.join(dataDir, 'viewonce'));
+  sweep(sessionsDir());
 }
 
 function loadCommands() {
@@ -218,6 +316,7 @@ function makeSelfBudget(limit = 8, windowMs = 60 * 1000) {
 async function start() {
   const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'haydra.db');
   initDb(dbFile);
+  tightenPermissions(path.dirname(path.resolve(dbFile)));
   // سجل الرسايل المتعالجة جنب قاعدة البيانات عشان يفضل بعد أي restart
   const seen = createSeenStore(path.join(path.dirname(path.resolve(dbFile)), 'bot-seen.log'));
   banner();
@@ -392,7 +491,8 @@ async function start() {
           if (loggedOut) {
             // الجهاز اتفصل من الموبايل: بنعلّم الجلسة في قاعدة البيانات كمان،
             // وإلا sync() هيعيد تشغيلها كل 20 ثانية على الفاضي
-            markSessionDisconnected(session.id, 'الجهاز اتفصل من الموبايل');
+            // لو الجلسة اتشالت من المنصة في نفس اللحظة، ما نرجّعهاش 'disconnected'
+            if (!sessionDeleted(session.id)) markSessionDisconnected(session.id, 'الجهاز اتفصل من الموبايل');
             return;
           }
           const attempt = (failures.get(session.id) || 0) + 1;
@@ -723,6 +823,7 @@ async function start() {
         clearTimeout(waiting.timer);
         retries.delete(id);
         failures.delete(id);
+        cleanupDeletedSession(id);
         console.log('  وقفنا إعادة محاولة جلسة اتشالت من المنصة:', id);
       }
 
@@ -736,6 +837,7 @@ async function start() {
         active.delete(id);
         failures.delete(id);
         status.markDisconnected(id, 'الجلسة اتشالت من المنصة');
+        cleanupDeletedSession(id);
         console.log('  وقفنا جلسة اتشالت من المنصة:', id);
       }
     } finally {
@@ -744,7 +846,9 @@ async function start() {
   }
 
   await sync();
-  setInterval(sync, 20 * 1000);
+  setInterval(() => {
+    sync().catch((err) => console.error('  فشل تزامن الجلسات:', err && err.message ? err.message : err));
+  }, 20 * 1000);
 
   // نبضة كل ٣٠ ثانية: من غيرها "متصل الآن" في لوحة التحكم تبقى حالة قديمة.
   // بتروح بس للجلسات المفتوحة فعلًا — السوكيت اللي لسه بيتصل مش "متصل".
