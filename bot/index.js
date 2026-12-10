@@ -709,8 +709,6 @@ async function start() {
           if (msg.key.fromMe) {
             // أوامر صاحب الرقم مقبولة من أي شات (جروبات كمان)، بس من حسابه هو بس
             if (!fromSelf) continue;
-            // حد أمان لو الإرسال رجع من غير id وحصل لف
-            if (!entry.selfBudget.allow()) continue;
           }
 
           // حراس الجروبات كلهم من هنا: منع اللينكات، جهات الاتصال، منع الحذف،
@@ -788,6 +786,9 @@ async function start() {
           const [rawName, ...args] = text.slice(activePrefix.length).split(/\s+/);
           const command = commands.get((rawName || '').toLowerCase());
           if (!command) continue;
+          // حد أمان لو الإرسال رجع من غير id وحصل لف — بيتحسب على الأوامر بس،
+          // مش على كل رسالة من صاحب الرقم، وإلا ٨ رسايل عادية بتقفل أوامره
+          if (fromSelf && !entry.selfBudget.allow()) continue;
 
           // أمر مقفول من صاحب الرقم بـ .disable
           if (prefs.isDisabled(session.id, command.name)) {
