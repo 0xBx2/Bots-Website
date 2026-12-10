@@ -296,7 +296,8 @@ module.exports = function apiRouter(ctx) {
 
   // خروج من كل الأجهزة: أي توكن اتعمل قبل اللحظة دي بيبقى باطل
   router.post('/auth/logout-all', auth.requireAuth, (req, res) => {
-    const nowSec = Math.floor(Date.now() / 1000);
+    // +1 عشان التوكن اللي اتعمل في نفس الثانية دي كمان يبقى باطل
+    const nowSec = Math.floor(Date.now() / 1000) + 1;
     db.users.setSessionsValidAfter(req.user.id, nowSec);
     db.audit.add({ userId: req.user.id, action: 'logout_all', ip: req.ip || null });
     auth.clearSessionCookie(req, res);
@@ -319,7 +320,15 @@ module.exports = function apiRouter(ctx) {
 
     const verifyToken = token();
     db.users.setVerifyToken(row.id, verifyToken, Date.now() + VERIFY_TTL_MS);
-    const link = await sendVerification(db.users.byId(row.id), req);
+    let link;
+    try {
+      link = await sendVerification(db.users.byId(row.id), req);
+    } catch (err) {
+      // SMTP واقع: رد واضح بدل ما الطلب يعلّق، والتوكن اللي اتولّد ملوش لازمة
+      console.error('[auth] فشل إرسال بريد التفعيل:', err && err.message ? err.message : err);
+      db.audit.add({ userId: row.id, action: 'verify_mail_failed', meta: String(err && err.message), ip: req.ip || null });
+      return fail(res, 502, 'مش قادرين نبعت البريد دلوقتي — جرّب تاني بعد شوية', 'mail_send');
+    }
     res.json({
       ok: true,
       message: 'بعتنا رابط تفعيل جديد.',
@@ -402,7 +411,8 @@ module.exports = function apiRouter(ctx) {
     // بيحفظ الكلمة الجديدة وبيشيل التوكن في نفس الخطوة
     db.users.setPassword(row.id, passwordHash);
     // كل جلسة مفتوحة على الحساب بتتقفل: التوكنات اللي اتاخدت قبل اللحظة دي بتبقى باطلة
-    db.users.setSessionsValidAfter(row.id, Math.floor(Date.now() / 1000));
+    // (+1 عشان اللي اتعمل في نفس الثانية دي كمان)
+    db.users.setSessionsValidAfter(row.id, Math.floor(Date.now() / 1000) + 1);
     db.audit.add({ userId: row.id, action: 'password_reset', ip });
 
     res.json({ ok: true, message: 'كلمة السر اتغيرت. سجّل دخول بكلمة السر الجديدة.' });

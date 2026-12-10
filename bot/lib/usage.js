@@ -79,4 +79,20 @@ function resetCache() {
   cache = null;
 }
 
-module.exports = { FILE, used, check, bump, resetCache, today };
+/** بيمسح عدادات جلسة خلاص (بعد حذف الرقم) — المفاتيح شكلها "اليوم|الجلسة|الاسم" */
+function forget(sessionId) {
+  const db = load();
+  const id = String(sessionId || '');
+  let touched = 0;
+  if (!id) return touched;
+  for (const key of Object.keys(db)) {
+    if (String(key).split('|')[1] === id) {
+      delete db[key];
+      touched += 1;
+    }
+  }
+  if (touched) save();
+  return touched;
+}
+
+module.exports = { FILE, used, check, bump, forget, resetCache, today };

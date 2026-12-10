@@ -18,7 +18,7 @@ process.umask(0o077);
 const fs = require('fs');
 const path = require('path');
 const { initDb, getDb } = require('../lib/db');
-const { listLinked, sessionDir, sessionsDir, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
+const { listLinked, sessionDir, sessionsDir, purgeSessionData, markDisconnected: markSessionDisconnected } = require('../lib/session-store');
 const status = require('../lib/session-status');
 const { resolveBrowser } = require('../lib/browser-identity');
 const viewOnce = require('../lib/view-once');
@@ -122,8 +122,12 @@ function sessionDeleted(id) {
 function cleanupDeletedSession(id) {
   if (!sessionDeleted(id)) return;
   try {
-    fs.rmSync(sessionDir(id), { recursive: true, force: true });
-    console.log('  مسحنا ملفات جلسة اتشالت من المنصة:', id);
+    const removed = purgeSessionData(id);
+    // كاش البوت بيتفضّى كمان، وإلا أي كتابة بعد كده بترجّع بيانات الجلسة للملفات
+    prefs.forget(id);
+    usage.forget(id);
+    soundSticker.forgetSession(id);
+    console.log('  مسحنا ملفات جلسة اتشالت من المنصة:', id, removed.join(', '));
   } catch (err) {
     console.error('  مش قادر أمسح ملفات الجلسة', id, err && err.message ? err.message : err);
   }
@@ -329,6 +333,9 @@ async function start() {
   tightenPermissions(path.dirname(path.resolve(dbFile)));
   // سجل الرسايل المتعالجة جنب قاعدة البيانات عشان يفضل بعد أي restart
   const seen = createSeenStore(path.join(path.dirname(path.resolve(dbFile)), 'bot-seen.log'));
+  // مفتاح السجل: الجلسة + الشات + رقم الرسالة — فمفيش تصادم بين رقم ورقم،
+  // ولا بين شات وشات، لو نفس المعرّف اتكرر في مكان تاني
+  const seenKey = (sessionId, jid, id) => `${sessionId}|${jid || ''}|${id || ''}`;
   banner();
 
   const commands = loadCommands();
@@ -586,7 +593,7 @@ async function start() {
       /** id كل رسالة البوت بيبعتها بيتسجل متعالج — فمش هتتحوّل لأمر لما ترجع له */
       const rememberSent = (sent) => {
         const id = sent && sent.key && sent.key.id;
-        if (id) seen.add(id);
+        if (id) seen.add(seenKey(session.id, sent.key.remoteJid, id));
       };
 
       /**
@@ -686,11 +693,11 @@ async function start() {
 
           // الرسالة دي اتعالجت قبل كده (نفس الـ id)؟ متعالجة مرة واحدة بس —
           // وده بيغطي ردود البوت نفسه لو رجعت له، فمفيش سلسلة
-          if (seen.has(msg.key.id)) continue;
+          if (seen.has(seenKey(session.id, jid, msg.key.id))) continue;
 
           // حالات واتساب (ستوري): مش أوامر — بتروح لمدير الحالات وبس، والباقي بيتخطّى
           if (jid === 'status@broadcast') {
-            seen.add(msg.key.id);
+            seen.add(seenKey(session.id, jid, msg.key.id));
             await autoStatus.handle({
               sock,
               msg,
@@ -715,7 +722,7 @@ async function start() {
           // الفلتر، والكتم. لو اتعالجت الرسالة هنا مش بتكمل للأوامر.
           const gate = await guards.intercept({ sock, msg, fromSelf });
           if (gate.skip) {
-            seen.add(msg.key.id);
+            seen.add(seenKey(session.id, jid, msg.key.id));
             continue;
           }
 
@@ -733,7 +740,7 @@ async function start() {
                 .sendMessage(jid, { text: 'البوت مش بيرد في الخاص — ابعته في جروب أو كلّم صاحب الرقم.' })
                 .catch(() => null);
             }
-            seen.add(msg.key.id);
+            seen.add(seenKey(session.id, jid, msg.key.id));
             continue;
           }
 
@@ -803,7 +810,7 @@ async function start() {
           }
 
           // بنسجل الرسالة قبل التنفيذ عشان ما تتنفذش مرتين لو اتبعتت تاني
-          seen.add(msg.key.id);
+          seen.add(seenKey(session.id, jid, msg.key.id));
 
           // الرد بيرجع Promise: لو الإرسال فشل (اتصال مقفول مثلًا) بنسجّله
           // بدل ما يبقى unhandled rejection يوقّع العملية
@@ -855,7 +862,6 @@ async function start() {
                 reply(`خلصت حد التنزيل بتاع النهارده (${q.limit}) — بيرجع تاني بكرة، أو رقّي الخطة من الموقع.`);
                 continue;
               }
-              usage.bump(userKey, command.quota);
             }
 
             // الأوامر التقيلة (ffmpeg/sharp/تنزيل): تهدئة لكل مرسل وسقف للتشغيل المتوازي
@@ -869,6 +875,9 @@ async function start() {
             }
 
             await command.run({ sock, msg, args, text, reply, commands, prefix: activePrefix, startedAt, dir, session, fromSelf });
+            // العدّاد بيتزوّد بعد ما الأمر يتنفّذ فعلًا: الأمر المرفوض (خطة،
+            // تهدئة، مقفول) أو اللي وقع بخطأ ما بيتحسبش عليه
+            if (command.quota) usage.bump(userKey, command.quota);
           } catch (err) {
             console.error('  خطأ في الأمر:', command.name, err.message);
             reply('حصل خطأ وأنا بنفّذ الأمر، جرّب تاني.');

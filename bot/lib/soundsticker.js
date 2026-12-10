@@ -60,6 +60,10 @@ function ffmpeg() {
   return ffmpegBin;
 }
 
+// حد زمني وحد للحجم على أي تحويل: ffmpeg اللي بيهنج ما يفضلش ماسك مكان في الطابور
+const FF_TIMEOUT_MS = Number(process.env.FFMPEG_TIMEOUT_SECONDS || 90) * 1000;
+const FF_MAX_INPUT_BYTES = Number(process.env.FFMPEG_MAX_INPUT_MB || 64) * 1024 * 1024;
+
 function hasFfmpeg() {
   const bin = ffmpeg();
   if (bin !== 'ffmpeg') return true;
@@ -73,18 +77,32 @@ function hasFfmpeg() {
 }
 
 /** بيشغّل ffmpeg ويدخّله الملف من الـ stdin ويرجّع المخرج */
+/** بيشغّل ffmpeg ويدخّله الملف من الـ stdin ويرجّع المخرج */
 function run(args, input) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.alloc(0);
+  if (buf.length > FF_MAX_INPUT_BYTES) {
+    return Promise.reject(new Error(`الملف أكبر من حد التحويل (${Math.round(FF_MAX_INPUT_BYTES / 1048576)} ميجا)`));
+  }
   return new Promise((resolve, reject) => {
-    const child = execFile(ffmpeg(), args, { maxBuffer: 96 * 1024 * 1024, encoding: 'buffer' }, (err, stdout, stderr) => {
-      if (err) {
-        const text = String((stderr && stderr.toString()) || err.message || '').slice(0, 300);
-        reject(new Error(text));
-        return;
+    const child = execFile(
+      ffmpeg(),
+      args,
+      { maxBuffer: 96 * 1024 * 1024, encoding: 'buffer', timeout: FF_TIMEOUT_MS, killSignal: 'SIGKILL' },
+      (err, stdout, stderr) => {
+        if (err) {
+          if (err.killed || err.signal) {
+            reject(new Error(`ffmpeg وقف — أخد وقت أطول من ${Math.round(FF_TIMEOUT_MS / 1000)} ثانية`));
+            return;
+          }
+          const text = String((stderr && stderr.toString()) || err.message || '').slice(0, 300);
+          reject(new Error(text));
+          return;
+        }
+        resolve({ stdout, stderr: String((stderr && stderr.toString()) || '') });
       }
-      resolve({ stdout, stderr: String((stderr && stderr.toString()) || '') });
-    });
+    );
     child.stdin.on('error', () => {});
-    child.stdin.end(input || Buffer.alloc(0));
+    child.stdin.end(buf);
   });
 }
 
@@ -94,6 +112,10 @@ function run(args, input) {
  * "partial file" — الملف المؤقت بيحل ده. '%IN%' في الوسايط بيتبدل بمسار الملف.
  */
 async function runOnFile(args, buffer, ext = '.bin') {
+  if (!Buffer.isBuffer(buffer)) buffer = Buffer.alloc(0);
+  if (buffer.length > FF_MAX_INPUT_BYTES) {
+    throw new Error(`الملف أكبر من حد التحويل (${Math.round(FF_MAX_INPUT_BYTES / 1048576)} ميجا)`);
+  }
   const name = path.join(os.tmpdir(), `haydra-ff-${process.pid}-${crypto.randomBytes(6).toString('hex')}${ext}`);
   await fs.promises.writeFile(name, buffer);
   try {
@@ -712,6 +734,22 @@ function soundHash(oggBuffer) {
   return crypto.createHash('sha256').update(oggBuffer).digest('base64');
 }
 
+/** بيمسح بايتات استيكرات جلسة خلاص (بعد حذف الرقم) */
+function forgetSession(sessionId) {
+  const id = String(sessionId || '');
+  if (!id) return 0;
+  loadRawStore();
+  let touched = 0;
+  for (const [key, map] of rawStore) {
+    if (!key.startsWith(`${id}|`)) continue;
+    for (const bytes of map.values()) rawBytes -= bytes.length;
+    rawStore.delete(key);
+    touched += 1;
+  }
+  if (touched) scheduleRewrite();
+  return touched;
+}
+
 module.exports = {
   VERSION,
   MAX_AUDIO,
@@ -743,6 +781,7 @@ module.exports = {
   RAW_MAX_TOTAL_BYTES,
   RAW_FILE,
   flushRawStore,
+  forgetSession,
   scopeOf,
   scopeKey,
   rawOf,

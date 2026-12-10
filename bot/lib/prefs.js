@@ -82,4 +82,14 @@ function resetCache() {
   cache = null;
 }
 
-module.exports = { FILE, DEFAULTS, get, patch, isDisabled, setDisabled, resetCache };
+/** بيمسح إعدادات جلسة خلاص (بعد حذف الرقم) — من الذاكرة ومن الملف */
+function forget(sessionId) {
+  const db = load();
+  const key = String(sessionId || '');
+  if (!key || !(key in db)) return false;
+  delete db[key];
+  save();
+  return true;
+}
+
+module.exports = { FILE, DEFAULTS, get, patch, isDisabled, setDisabled, forget, resetCache };
