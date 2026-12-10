@@ -181,6 +181,7 @@ async function updateEngine() {
     fs.renameSync(dest, backup);
     fs.renameSync(fresh, dest);
     if (!engineWorks(dest)) throw new Error('النسخة الجديدة ما اشتغلتش');
+    jsRuntimeCache.clear();
     console.log('  [play] yt-dlp اتحدّث');
     return { ok: true };
   } catch (err) {
@@ -272,7 +273,7 @@ function runOnce(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes
     const resolve = (value) => { dropCookies(); resolve0(value); };
     let child;
     try {
-      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, { stdio: ['ignore', 'pipe', 'pipe'], env: ytEnv() });
+      child = spawn(bin, [...jsRuntimeArgs(bin), ...(ck ? ['--cookies', ck] : []), ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: ytEnv() });
     } catch (err) {
       return resolve({ ok: false, stdout: Buffer.alloc(0), stderr: String(err.message) });
     }
@@ -318,6 +319,32 @@ function runOnce(bin, args, { timeout = PROBE_TIMEOUT, collect = false, maxBytes
   });
 }
 
+
+/**
+ * يوتيوب بقى بيطلب حل تحدّي جافاسكربت (signature / n) عشان يدّي الصيغ؛ من غيره
+ * yt-dlp بيشوف صور بس ويقول "Requested format is not available". بنديله node
+ * اللي شغّال بيه البوت نفسه (--js-runtimes). الإصدارات القديمة اللي ما تعرفش
+ * الخيار بنتخطاه عشان ما تقعش.
+ */
+const jsRuntimeCache = new Map();
+function jsRuntimeArgs(bin) {
+  if (process.env.YTDLP_JS_RUNTIME === '0') return [];
+  if (jsRuntimeCache.has(bin)) return jsRuntimeCache.get(bin);
+  const args = ['--js-runtimes', `node:${process.execPath}`];
+  let supported = false;
+  try {
+    const probe = spawnSync(bin, [...args, '--version'], { timeout: 30000, env: ytEnv(), stdio: 'ignore' });
+    supported = !!probe && probe.status === 0;
+  } catch {
+    supported = false;
+  }
+  if (!supported) console.error('  [play] نسخة yt-dlp دي مش بتدعم --js-runtimes — بنكمّل من غيره');
+  const out = supported ? args : [];
+  jsRuntimeCache.set(bin, out);
+  return out;
+}
+const NO_FORMAT_RE = /requested format is not available|page needs to be reloaded/i;
+
 /**
  * تشغيل yt-dlp. لو الأداة نفسها فشلت في الفك (PYI): ننضّف ونعيد مرة، ولو فضلت
  * نحوّل لنسخة zipapp لو في python3. السبب بيتسجّل في اللوج بوضوح.
@@ -359,6 +386,7 @@ async function probe(bin, target, client, info = {}) {
   if (!line) {
     // السبب الحقيقي في اللوج بس — الرد للمستخدم ما اتغيّرش
     info.stderr = String(res.stderr || '');
+    if (NO_FORMAT_RE.test(info.stderr)) console.error('  [play] مفيش صيغ متاحة — غالبًا تحدّي جافاسكربت ليوتيوب مش متحلّ (محتاج node وyt-dlp حديث) أو الكوكيز منتهية');
     console.error(`  [play] البحث فشل (${target.slice(0, 60)}) client=${client || 'default'} ok=${res.ok} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-400)}`);
     return null;
   }

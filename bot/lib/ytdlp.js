@@ -174,6 +174,32 @@ function prepareCookies(args) {
   }
 }
 
+
+/**
+ * يوتيوب بقى بيطلب حل تحدّي جافاسكربت (signature / n) عشان يدّي الصيغ؛ من غيره
+ * yt-dlp بيشوف صور بس ويقول "Requested format is not available". بنديله node
+ * اللي شغّال بيه البوت نفسه (--js-runtimes). الإصدارات القديمة اللي ما تعرفش
+ * الخيار بنتخطاه عشان ما تقعش.
+ */
+const jsRuntimeCache = new Map();
+function jsRuntimeArgs(bin) {
+  if (process.env.YTDLP_JS_RUNTIME === '0') return [];
+  if (jsRuntimeCache.has(bin)) return jsRuntimeCache.get(bin);
+  const args = ['--js-runtimes', `node:${process.execPath}`];
+  let supported = false;
+  try {
+    const probe = spawnSync(bin, [...args, '--version'], { timeout: 30000, env: { ...process.env, TMPDIR: ytTmpDir() }, stdio: 'ignore' });
+    supported = !!probe && probe.status === 0;
+  } catch {
+    supported = false;
+  }
+  if (!supported) console.error('  [video] نسخة yt-dlp دي مش بتدعم --js-runtimes — بنكمّل من غيره');
+  const out = supported ? args : [];
+  jsRuntimeCache.set(bin, out);
+  return out;
+}
+const NO_FORMAT_RE = /requested format is not available|page needs to be reloaded/i;
+
 /** تشغيل yt-dlp مرة، وفشل الفك (PYI) بيتعاد مرة بعد التنضيف */
 async function run(bin, args, timeout) {
   let res = await runOnce(bin, args, timeout);
@@ -197,7 +223,7 @@ function runOnce(bin, args, timeout) {
     const resolve = (value) => { dropCookies(); resolve0(value); };
     let child;
     try {
-      child = spawn(bin, ck ? ['--cookies', ck, ...args] : args, {
+      child = spawn(bin, [...jsRuntimeArgs(bin), ...(ck ? ['--cookies', ck] : []), ...args], {
         stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, TMPDIR: ytTmpDir() },
       });
