@@ -451,14 +451,6 @@ const CHANNEL_MAX = 40; // أقصى طول لاسم الفنان/القناة
 // الأمر ده يوتيوب بس — البحث واللينك الاتنين
 const PLAY_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
 
-/** اسم المصدر اللي بيظهر جنب اللينك */
-function sourceLabel(url) {
-  const u = String(url || '');
-  if (/youtu\.?be/i.test(u)) return 'YouTube';
-  if (/soundcloud\.com/i.test(u)) return 'SoundCloud';
-  return 'الرابط';
-}
-
 /**
  * كارت الأغنية زي الكارت القديم بالظبط: هيدر، سطر الاسم (والجزء العربي تحته)،
  * الفنان/القناة، المدة، المشاهدات، اللينك، الخط الفاصل، وسطر التوقيع.
@@ -478,11 +470,6 @@ function clip(text, max) {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }
 
-/** اللينك الطويل بيتكسر عند / أو ? بدل ما يتقطع في نص الكلمة (الحرف مخفي) */
-function breakableUrl(url) {
-  return String(url || '').replace(/([/?&=])/g, '$1\u200b');
-}
-
 function buildCard(meta) {
   const title = cleanText(meta.title) || 'أغنية';
   // العنوان اللي جاي "إنجليزي | عربي" بيتقسم سطرين زي الكارت القديم
@@ -498,8 +485,6 @@ function buildCard(meta) {
   if (Number(meta.duration) > 0) lines.push(`⏱ المدة: ${clock(meta.duration)}`);
   if (num(meta.view_count)) lines.push(`👁 المشاهدات: ${num(meta.view_count)}`);
   lines.push('');
-  // LRM في أول سطر اللينك: يتعرض من الشمال لليمين زي الكارت القديم
-  lines.push(`\u200E🔗 ${sourceLabel(meta.webpage_url)}: ${breakableUrl(meta.webpage_url)}`);
   lines.push(CARD_RULE);
   lines.push(CARD_CREDIT);
   return lines.join('\n');
