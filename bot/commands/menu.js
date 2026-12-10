@@ -97,7 +97,7 @@ const ABOUT = {
   add: 'Add member',
   ava: 'Member photo',
   close: 'Admins only',
-  couple: 'Random pair',
+  'زواج': 'Random pair',
   del: 'Delete message',
   demote: 'Remove admin',
   groupinfo: 'Group details',
