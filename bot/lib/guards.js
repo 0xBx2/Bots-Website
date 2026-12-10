@@ -147,7 +147,8 @@ async function noticeNotAdmin(sock, jid, label) {
 async function repost(sock, jid, original, revokerJid, pushName) {
   const text = textOf(original.message).trim();
   const tag = revokerJid ? await memberTag(sock, [], revokerJid, pushName) : { jid: '', text: 'حد', mention: '' };
-  const mention = tag.jid ? [tag.jid] : undefined;
+  // النص فيه @الرقم، فالقايمة فيها نفس الرقم + شكل الـLID اللي جه في الرسالة
+  const mention = tag.jid ? [...new Set([tag.jid, bareJid(revokerJid)].filter(Boolean))] : undefined;
   const who = tag.text;
   try {
     if (text) {
@@ -338,7 +339,7 @@ async function applyWarn({ sock, jid, senderJid, settingsNow, botIsAdmin, reason
   // الاسم أو الرقم الحقيقي في الرسالة، والمنشن بيفضل على نفس العضو
   const tag = await memberTag(sock, participants || [], senderJid, pushName);
   const who = tag.text;
-  const mention = [tag.jid || senderJid];
+  const mention = [...new Set([tag.jid, bareJid(senderJid)].filter(Boolean))];
   if (count >= limit) {
     if (botIsAdmin) {
       try {

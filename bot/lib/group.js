@@ -150,6 +150,27 @@ async function memberTag(sock, participants, jid, pushName) {
   return { jid: bare, text: 'العضو', mention: '' };
 }
 
+/**
+ * أشكال العضو اللي تتحط في mentions: الرقم والـLID مع بعض.
+ * النص فيه @الرقم، فالقايمة لازم تحتوي نفس الرقم وإلا واتساب ما بيعملش منشن،
+ * والـLID بيخلّي التنبيه يوصل في الجروبات اللي بقت بتتكلم LID.
+ */
+function mentionForms(participants, ...jids) {
+  const out = new Set();
+  for (const jid of jids) {
+    const bare = bareJid(jid);
+    if (!bare) continue;
+    out.add(bare);
+    const member = findParticipant(participants, bare);
+    if (!member) continue;
+    for (const form of [member.phoneNumber, member.id, member.jid, member.lid, member.participantAlt]) {
+      const candidate = bareJid(form);
+      if (candidate) out.add(candidate);
+    }
+  }
+  return [...out];
+}
+
 /** نفس الحاجة لقايمة أعضاء (tagall مثلاً) */
 async function memberTags(sock, participants, jids, pushName) {
   const out = [];
@@ -210,6 +231,7 @@ module.exports = {
   pnOf,
   memberTag,
   memberTags,
+  mentionForms,
   memberTagByNumber,
   targetOf,
   groupGuard,

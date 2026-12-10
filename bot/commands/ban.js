@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, accountJids, bareJid, findParticipant } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, mentionForms, accountJids, bareJid, findParticipant } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 
 /** الهدف هو البوت نفسه أو صاحبه (حساب البوت)؟ بالرقم وبالـ LID */
@@ -44,7 +44,11 @@ module.exports = {
     if (isUnban) {
       settings.unban(g.jid, userOf(target));
       const tag = await memberTag(sock, g.participants, target);
-      await sock.sendMessage(g.jid, { text: `شلت الحظر عن ${tag.text}.`, mentions: [tag.jid] }, { quoted: msg });
+      await sock.sendMessage(
+        g.jid,
+        { text: `شلت الحظر عن ${tag.text}.`, mentions: mentionForms(g.participants, tag.jid, target) },
+        { quoted: msg }
+      );
       return;
     }
 
@@ -58,7 +62,7 @@ module.exports = {
       g.jid,
       {
         text: `اتحظر ${tag.text} — رسايله هتتشال.${botAdmin ? '' : ' (لازم أكون أدمن عشان أمسح فعلاً)'}`,
-        mentions: [tag.jid],
+        mentions: mentionForms(g.participants, tag.jid, target),
       },
       { quoted: msg }
     );

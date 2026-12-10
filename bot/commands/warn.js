@@ -1,6 +1,6 @@
 'use strict';
 
-const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, memberTagByNumber, accountJids, bareJid, findParticipant } = require('../lib/group');
+const { groupGuard, targetOf, userOf, isBotAdmin, memberTag, memberTagByNumber, mentionForms, accountJids, bareJid, findParticipant } = require('../lib/group');
 const settings = require('../lib/groupsettings');
 const guards = require('../lib/guards');
 
@@ -69,7 +69,11 @@ module.exports = {
       if (target) {
         settings.resetWarn(g.jid, userOf(target));
         const tag = await memberTag(sock, g.participants, target);
-        await sock.sendMessage(g.jid, { text: `مسحت تحذيرات ${tag.text}.`, mentions: [tag.jid] }, { quoted: msg });
+        await sock.sendMessage(
+          g.jid,
+          { text: `مسحت تحذيرات ${tag.text}.`, mentions: mentionForms(g.participants, tag.jid, target) },
+          { quoted: msg }
+        );
         return;
       }
       settings.resetAllWarns(g.jid);
