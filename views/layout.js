@@ -1,5 +1,32 @@
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const ASSET_CACHE = new Map();
+
+/**
+ * بصمة قصيرة من محتوى الملف بتتحط في اللينك (?v=...).
+ * عشان لما نعدّل ملف JS أو CSS، المتصفح يجيب النسخة الجديدة لوحده
+ * بدل ما يفضل شغال بنسخة قديمة من الكاش لحد ساعة كاملة.
+ */
+function asset(src) {
+  const hit = ASSET_CACHE.get(src);
+  if (hit) return hit;
+  let out = src;
+  try {
+    const body = fs.readFileSync(path.join(PUBLIC_DIR, src.replace(/^\//, '')));
+    const v = crypto.createHash('sha1').update(body).digest('hex').slice(0, 10);
+    out = `${src}?v=${v}`;
+  } catch {
+    /* الملف مش موجود: نسيبه زي ما هو */
+  }
+  ASSET_CACHE.set(src, out);
+  return out;
+}
+
 function esc(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
@@ -60,9 +87,9 @@ function head({ title, description }) {
 <meta name="description" content="${description}">
 <meta name="theme-color" content="#08090B">
 <link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
-<link rel="stylesheet" href="/css/fonts.css">
-<link rel="stylesheet" href="/css/app.css">
-<script src="/js/boot.js"></script>
+<link rel="stylesheet" href="${asset('/css/fonts.css')}">
+<link rel="stylesheet" href="${asset('/css/app.css')}">
+<script src="${asset('/js/boot.js')}"></script>
 </head>`;
 }
 
@@ -149,7 +176,7 @@ function layout({ title, description = 'منصة حَيدرة — كود اقت�
       ? 'مكتبة واتساب مش متاحة على السيرفر — أكواد الاقتران وهمية لحد ما تتظبط'
       : '';
   const tags = ['/js/motion.js', '/js/app.js', ...scripts]
-    .map((src) => `<script type="module" src="${src}"></script>`)
+    .map((src) => `<script type="module" src="${asset(src)}"></script>`)
     .join('\n');
   return `${head({ title, description })}
 <body data-page="${active}">
