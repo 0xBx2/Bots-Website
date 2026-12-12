@@ -30,7 +30,7 @@ if (form) {
     try {
       if (form.dataset.mode === 'signup') {
         const res = await api('/api/auth/signup', { method: 'POST', body: data });
-        show(okEl, res.message || 'تم إنشاء الحساب — افتح رابط التفعيل اللي وصل بريدك.');
+        show(okEl, res.message || ' حسابك اتعمل بنجاح ، روح علي البريد لو ملقيتش لينك التفعيل اتأكد من ال Spam ، ولو واجهتك اي مشكله كلم دعم الموقع .');
         if (res.devLink) {
           const link = document.createElement('a');
           link.href = res.devLink;
