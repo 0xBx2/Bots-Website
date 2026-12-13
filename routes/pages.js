@@ -86,7 +86,7 @@ module.exports = function pagesRouter(ctx) {
 
   router.get('/', (req, res) => {
     render(res, {
-      title: 'حَيدرة — اربط رقمك بالبوت بكود اقتران',
+      title: 'حَيدرة: بوت واتساب بكود اقتران',
       description: 'منصة حَيدرة تمنحك كود اقتران لرقم واتساب من المتصفح، بدون QR، مع لوحة تحكم لإدارة الجلسات.',
       active: 'home',
       body: pages.home({ user: res.locals.user }),
