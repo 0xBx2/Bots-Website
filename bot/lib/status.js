@@ -37,7 +37,9 @@ const VIEW_PER_HOUR = Number(process.env.STATUS_VIEW_PER_HOUR || 60);
 const REACT_GAP_MS = Number(process.env.STATUS_REACT_GAP_MS || 6000);
 const REACT_PER_HOUR = Number(process.env.STATUS_REACT_PER_HOUR || 30);
 
-const REACTIONS = ['💚', '❤️', '🔥', '👏', '✨'];
+// قلب الحالة (لاڤ): إيموجي واحد ثابت بدل الاختيار العشوائي
+const STATUS_LIKE = '❤️';
+const REACTIONS = [STATUS_LIKE];
 
 // أنواع الميديا اللي بنحفظها (نفس اللي واتساب بيسمح بيه في الحالة)
 const KINDS = {
@@ -216,19 +218,44 @@ async function sendToOwner({ sock, msg, media, buffer, note }) {
   }
 }
 
+/**
+ * رياكشن على الحالة — نفس مسار المكتبة اللي بيبعت لـ status@broadcast.
+ *
+ * القائمة فيها صاحب الحالة بس (بصيغة واحدة، وبنفضّل رقمه PN) وأجهزة صاحب
+ * الرقم. لو الحالة واصلة بـ LID بنحاول نجيب الـ PN بتاعه من المكتبة نفسها،
+ * لأن عنوان LID مش مضمون إن السيرفر يقبله في statusJidList.
+ */
+async function posterJid(sock, key) {
+  const raw = String((key && (key.participant || key.participantAlt)) || '');
+  if (!raw) return '';
+  try {
+    const map = sock && sock.signalRepository && sock.signalRepository.lidMapping;
+    if (raw.endsWith('@lid') && map && typeof map.getPNForLID === 'function') {
+      const pn = await map.getPNForLID(raw);
+      if (pn) return pn;
+    }
+  } catch {
+    /* مش مشكلة: بنكمل بالصيغة اللي عندنا */
+  }
+  return raw;
+}
+
 /** رياكشن على الحالة — نفس مسار المكتبة اللي بيبعت لـ status@broadcast */
 async function react(sock, key, text) {
+  const poster = await posterJid(sock, key);
   const target = {
     remoteJid: 'status@broadcast',
     id: key.id,
-    participant: key.participant || undefined,
+    participant: poster || undefined,
     fromMe: false,
   };
-  const jids = [key.participant, ...accountJids(sock)].filter(Boolean);
+  const jids = [];
+  if (poster) jids.push(poster);
+  for (const own of accountJids(sock)) if (!jids.includes(own)) jids.push(own);
   await sock.sendMessage(
     'status@broadcast',
     { react: { text, key: target } },
-    { statusJidList: jids.length ? jids : [key.participant].filter(Boolean) }
+    { statusJidList: jids }
   );
 }
 
@@ -302,8 +329,7 @@ async function handle({ sock, msg, download, onLog }) {
   if (cfg.reactOn && !key.fromMe && allow('react', REACT_GAP_MS, REACT_PER_HOUR)) {
     reactTried = true;
     try {
-      const text = REACTIONS[Math.floor(Math.random() * REACTIONS.length)];
-      await react(sock, key, text);
+      await react(sock, key, STATUS_LIKE);
       out.reacted = true;
     } catch (err) {
       note(`الحالات: الرياكشن فشل (${err.message})`);
@@ -363,6 +389,7 @@ module.exports = {
   REACT_GAP_MS,
   REACT_PER_HOUR,
   REACTIONS,
+  STATUS_LIKE,
   KINDS,
   DEFAULTS,
   config,
