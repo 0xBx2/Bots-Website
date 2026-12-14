@@ -677,7 +677,14 @@ async function start() {
       }
 
       sock.ev.on('messages.upsert', async ({ messages, type }) => {
-        if (type !== 'notify') return;
+        if (type !== 'notify') {
+          // تشخيص من غير أي رقم: حالة وصلت بنوع تاني (غالبًا append بعد إعادة اتصال)
+          // واتخطّت. لو السطر ده مش بيظهر خالص يبقى الحدث أصلاً مش واصل للبوت.
+          if ((messages || []).some((m) => m && m.key && m.key.remoteJid === 'status@broadcast')) {
+            console.log(`  الحالات: حدث حالة وصل بنوع «${type}» واتخطّى (المشاهدة على notify بس)`);
+          }
+          return;
+        }
         for (const msg of messages) {
           if (!msg.message || !msg.key) continue;
 

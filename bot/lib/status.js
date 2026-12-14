@@ -233,16 +233,48 @@ async function react(sock, key, text) {
 }
 
 /**
+ * تقرير لصاحب الرقم في شات نفسه بعد ما الحالة تتشوف فعلاً.
+ * بالاسم بس — مفيش أي رقم أو معرّف في الرسالة.
+ * (اللايك هنا معناه إن الرياكشن اتبعت من البوت، مش تأكيد إن واتساب عرضها بشكل معين.)
+ */
+async function reportToOwner({ sock, msg, like, note }) {
+  const log = typeof note === 'function' ? note : () => {};
+  if (msg && msg.key && msg.key.fromMe) return false; // حالاته هو — مش محتاج تقرير
+  const jid = ownerJid(sock);
+  if (!jid || typeof (sock && sock.sendMessage) !== 'function') return false;
+  const name = String((msg && msg.pushName) || '').trim() || 'حد';
+  const likeLine = like === 'sent' ? 'اتبعت ✅' : like === 'off' ? 'مقفول ⛔ (مش مفعّل)' : 'فشل ⚠️';
+  const text = ['👀 شفت حالة', `من: ${name}`, `اللايك: ${likeLine}`].join('\n');
+  try {
+    await sock.sendMessage(jid, { text });
+    return true;
+  } catch (err) {
+    log(`الحالات: مش قادر أبعت تقرير الحالة لصاحب الرقم (${err.message})`);
+    return false;
+  }
+}
+
+/**
  * بيتنادى لكل حالة جديدة.
  * { sock, msg, download } — download هي downloadMediaMessage بتاعة المكتبة (اختيارية).
  * كل فشل بيتسجل وخلاص: الحالة مش أهم من إن البوت يفضل شغال.
  */
 async function handle({ sock, msg, download, onLog }) {
-  const cfg = config();
-  if (!cfg.enabled || !sock || !msg || !msg.key) return { viewed: false };
-  const key = msg.key;
   const note = typeof onLog === 'function' ? onLog : () => {};
-  const out = { viewed: false, reacted: false, saved: '', sentToOwner: false };
+  const cfg = config();
+  if (!sock || !msg || !msg.key) return { viewed: false };
+  const key = msg.key;
+
+  // تشخيص من غير أي رقم: وصلت حالة أصلاً، ونوع ميدياها إيه
+  const incoming = mediaOf(msg.message);
+  note(`الحالات: وصلت حالة (${incoming ? incoming.kind : 'نص'})`);
+
+  if (!cfg.enabled) {
+    note('الحالات: المشاهدة مقفولة — الحالة اتخطّت');
+    return { viewed: false };
+  }
+
+  const out = { viewed: false, reacted: false, saved: '', sentToOwner: false, reported: false };
 
   // بنشوف الحالة (read receipt) — لو التهدئة مش سامحة نسيبها
   if (!allow('view', VIEW_GAP_MS, VIEW_PER_HOUR)) {
@@ -297,6 +329,10 @@ async function handle({ sock, msg, download, onLog }) {
     }
   }
 
+  // تقرير في شات صاحب الرقم: الحالة اتشافت فعلاً، واللايك اتبعت ولا لأ
+  const like = cfg.reactOn ? (out.reacted ? 'sent' : 'failed') : 'off';
+  out.reported = await reportToOwner({ sock, msg, like, note });
+
   return out;
 }
 
@@ -324,6 +360,7 @@ module.exports = {
   handle,
   saveMedia,
   sendToOwner,
+  reportToOwner,
   captionOf,
   ownerJid,
   pruneFolder,
