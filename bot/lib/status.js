@@ -243,8 +243,16 @@ async function reportToOwner({ sock, msg, like, note }) {
   const jid = ownerJid(sock);
   if (!jid || typeof (sock && sock.sendMessage) !== 'function') return false;
   const name = String((msg && msg.pushName) || '').trim() || 'حد';
-  const likeLine = like === 'sent' ? 'اتبعت ✅' : like === 'off' ? 'مقفول ⛔ (مش مفعّل)' : 'فشل ⚠️';
-  const text = ['👀 شفت حالة', `من: ${name}`, `اللايك: ${likeLine}`].join('\n');
+  // اللي إحنا متأكدين منه إن الطلب اتبعت للمكتبة، مش إن واتساب عرضته عنده
+  const likeLine =
+    like === 'sent'
+      ? 'اتبعت من البوت — مش مؤكد إنها ظهرت عند صاحب الحالة'
+      : like === 'off'
+        ? 'مقفول ⛔ (مش مفعّل)'
+        : like === 'throttled'
+          ? 'متبعتش — التهدئة'
+          : 'فشل ⚠️';
+  const text = ['👀 شفت حالة', `من: ${name}`, `الرياكشن: ${likeLine}`].join('\n');
   try {
     await sock.sendMessage(jid, { text });
     return true;
@@ -290,7 +298,9 @@ async function handle({ sock, msg, download, onLog }) {
   }
 
   // رياكشن — لوحده عشان لو فشل ما يمنعش الحفظ
+  let reactTried = false;
   if (cfg.reactOn && !key.fromMe && allow('react', REACT_GAP_MS, REACT_PER_HOUR)) {
+    reactTried = true;
     try {
       const text = REACTIONS[Math.floor(Math.random() * REACTIONS.length)];
       await react(sock, key, text);
@@ -329,8 +339,8 @@ async function handle({ sock, msg, download, onLog }) {
     }
   }
 
-  // تقرير في شات صاحب الرقم: الحالة اتشافت فعلاً، واللايك اتبعت ولا لأ
-  const like = cfg.reactOn ? (out.reacted ? 'sent' : 'failed') : 'off';
+  // تقرير في شات صاحب الرقم: الحالة اتشافت فعلاً، والرياكشن اتبعت ولا لأ
+  const like = cfg.reactOn ? (out.reacted ? 'sent' : reactTried ? 'failed' : 'throttled') : 'off';
   out.reported = await reportToOwner({ sock, msg, like, note });
 
   return out;
