@@ -30,7 +30,7 @@ const config = {
     whatsapp: '201203682703', // الرقم اللي بيظهر في كارت .owner لو BOT_OWNER مش مضبوط
     // لينك فيديو كارت .owner — سيبه فاضي لو مش عايز فيديو،
     // أو حط اللينك هنا أو في OWNER_VIDEO_URL في .env (المتغيّر بيكسب).
-    videoUrl: '',
+    videoUrl: 'https://files.catbox.moe/bq501e.mp4',
   },
 
   // ═══ الاستيكرات ═══
