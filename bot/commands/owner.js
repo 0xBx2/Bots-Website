@@ -54,7 +54,7 @@ function card() {
     `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
     `└${edge}┘`,
     '',
-    row('GitHub', `https://github.com/${GITHUB}`),
+    
     row('Channel', 'https://whatsapp.com/channel/'),
     row('', CHANNEL),
     row('WhatsApp', `https://wa.me/${owner}`),
