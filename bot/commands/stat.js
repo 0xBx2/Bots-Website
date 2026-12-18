@@ -2,6 +2,7 @@
 
 const { getDb } = require('../../lib/db');
 const { uptime, size } = require('../lib/format');
+const { requireDeveloper } = require('../lib/owner-guard');
 const { botJid } = require('../lib/group');
 
 /** بيبعت الكارت لصاحب الرقم في الخاص بدل الشات اللي كتب فيه */
@@ -39,8 +40,9 @@ module.exports = {
     'وعمر التشغيل والذاكرة من العملية نفسها. مفيش أي خدمة خارجية بتتحسب هنا.',
   usage: '.stat',
   examples: ['.stat'],
-  async run({ sock, reply, fromSelf }) {
-    if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
+  async run(ctx) {
+    const { sock, reply } = ctx;
+    if (!requireDeveloper(ctx, reply)) return;
 
     let groups = null;
     try {

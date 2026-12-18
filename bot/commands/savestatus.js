@@ -1,6 +1,7 @@
 'use strict';
 
 const status = require('../lib/status');
+const { requireDeveloper } = require('../lib/owner-guard');
 
 const ON = ['on', 'تشغيل', 'فتح'];
 const OFF = ['off', 'قفل', 'إيقاف', 'ايقاف'];
@@ -31,8 +32,9 @@ module.exports = {
     'الإعداد بيتحفظ في data/autostatus.json، والافتراضي مقفول.',
   usage: '.savestatus [on|off]',
   examples: ['.savestatus', '.savestatus on', '.savestatus off'],
-  async run({ args, reply, fromSelf }) {
-    if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
+  async run(ctx) {
+    const { args, reply } = ctx;
+    if (!requireDeveloper(ctx, reply)) return;
 
     const action = String(args[0] || '').toLowerCase();
     if (!action) return reply(report());

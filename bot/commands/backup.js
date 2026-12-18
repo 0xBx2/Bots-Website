@@ -8,6 +8,7 @@
 const path = require('path');
 const { backupDataDir } = require('../lib/backup');
 const { botJid } = require('../lib/group');
+const { requireDeveloper } = require('../lib/owner-guard');
 
 function dataDir() {
   const dbFile = process.env.DB_FILE || path.join(__dirname, '..', '..', 'data', 'haydra.db');
@@ -24,11 +25,9 @@ module.exports = {
     'قاعدة البيانات نفسها مش بتتحط جواه. الملف بيتبعت في الخاص (رسائل لنفسك) مش في الشات اللي كتبت فيه.',
   usage: '.backup',
   examples: ['.backup'],
-  async run({ sock, msg, reply, fromSelf }) {
-    if (!fromSelf) {
-      reply('الأمر ده لصاحب الرقم بس.');
-      return;
-    }
+  async run(ctx) {
+    const { sock, msg, reply } = ctx;
+    if (!requireDeveloper(ctx, reply)) return;
     const res = backupDataDir(dataDir());
     if (!res.ok) {
       reply(res.error);

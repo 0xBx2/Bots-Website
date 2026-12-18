@@ -1,6 +1,7 @@
 'use strict';
 
 const status = require('../lib/status');
+const { requireDeveloper } = require('../lib/owner-guard');
 
 const ON = ['on', 'تشغيل', 'فتح'];
 const OFF = ['off', 'قفل', 'إيقاف', 'ايقاف'];
@@ -31,8 +32,9 @@ module.exports = {
     'والافتراضي مقفول. فيه تهدئة بين كل حالة والتانية عشان ما نضربش واتساب بطلبات كتير.',
   usage: '.autostatus [on|off|react on|react off]',
   examples: ['.autostatus', '.autostatus on', '.autostatus react on', '.autostatus off'],
-  async run({ args, reply, fromSelf }) {
-    if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
+  async run(ctx) {
+    const { args, reply } = ctx;
+    if (!requireDeveloper(ctx, reply)) return;
 
     const first = String(args[0] || '').toLowerCase();
     const second = String(args[1] || '').toLowerCase();

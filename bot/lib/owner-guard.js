@@ -9,6 +9,88 @@
  * ولا إنه بيشتغل عند حد.
  */
 
+/**
+ * حارس أوامر المطوّر: الأوامر اللي بتقرا/تتحكم في المنصة كلها (إحصائيات،
+ * السيرفر، النسخة الاحتياطية، حفظ الحالات) مش في جلسة واحدة.
+ *
+ * المنصة multi-session: كل يوزر بيربط رقمه، فـ fromSelf معناها «صاحب الجلسة»
+ * مش «المطوّر». عشان كده المطوّر بيتعرف من حاجتين:
+ *   1. رقمه هو: BOT_OWNER من .env، ولو مش مضبوط config.developer.whatsapp.
+ *   2. أو حساب اليوزر اللي مالك الجلسة متسجل is_admin في قاعدة البيانات
+ *      (نفس العلم اللي صفحة /admin و scripts/make-admin.js بيستخدموه).
+ */
+
+const config = require('../config');
+const { getDb } = require('../../lib/db');
+const { accountJids, userOf } = require('./group');
+
+const digits = (value) => String(value || '').replace(/\D/g, '');
+
+/** أرقام المطوّر من الإعدادات */
+function developerNumbers() {
+  const set = new Set();
+  for (const value of [process.env.BOT_OWNER, config.developer && config.developer.whatsapp]) {
+    const num = digits(value);
+    if (num) set.add(num);
+  }
+  return set;
+}
+
+/** أرقام الحساب اللي شغّال دلوقتي (الرقم والـ LID) */
+function sessionNumbers(ctx) {
+  const set = new Set();
+  const forms = accountJids(ctx && ctx.sock, ctx && ctx.creds);
+  for (const jid of forms) {
+    const num = digits(userOf(jid));
+    if (num) set.add(num);
+  }
+  const phone = digits(ctx && ctx.session && ctx.session.phone);
+  if (phone) set.add(phone);
+  return set;
+}
+
+/** صاحب الجلسة متسجل أدمن في المنصة؟ */
+function isAdminSession(session) {
+  const id = session && session.id;
+  if (!id) return false;
+  try {
+    const row = getDb()
+      .prepare(
+        'SELECT u.is_admin AS admin FROM wa_sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
+      )
+      .get(String(id));
+    return !!(row && Number(row.admin) === 1);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * الرسالة دي من حساب المطوّر نفسه؟
+ * ولازم كمان تبقى جاية من حساب الجلسة (fromSelf) — عشان عضو عادي في جروب
+ * على جلسة المطوّر ما يقدرش يشغّل الأوامر دي.
+ */
+function isDeveloper(ctx) {
+  if (!ctx || !ctx.fromSelf) return false;
+  const wanted = developerNumbers();
+  if (wanted.size) {
+    for (const num of sessionNumbers(ctx)) {
+      if (wanted.has(num)) return true;
+    }
+  }
+  return isAdminSession(ctx.session);
+}
+
+/**
+ * بيتأكد إن اللي بيبعت الأمر المطوّر.
+ * بيرجّع true لو مسموح، وfalse بعد رد عام لو مش مسموح.
+ */
+function requireDeveloper(ctx, reply) {
+  if (isDeveloper(ctx)) return true;
+  if (typeof reply === 'function') reply('مش متاح.');
+  return false;
+}
+
 /** الرسالة دي من صاحب البوت؟ */
 function isOwner(ctx) {
   return !!(ctx && ctx.fromSelf);
@@ -24,4 +106,4 @@ function requireOwner(ctx, reply) {
   return false;
 }
 
-module.exports = { isOwner, requireOwner };
+module.exports = { isOwner, requireOwner, isDeveloper, requireDeveloper, developerNumbers };

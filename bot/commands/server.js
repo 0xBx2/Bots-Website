@@ -3,6 +3,7 @@
 const os = require('os');
 const { uptime, size } = require('../lib/format');
 const { botJid } = require('../lib/group');
+const { requireDeveloper } = require('../lib/owner-guard');
 
 /** بيبعت الكارت لصاحب الرقم في الخاص بدل الشات اللي كتب فيه */
 async function sendToOwner(sock, reply, text) {
@@ -29,8 +30,9 @@ module.exports = {
     'مفيش أي استعلام خارجي عن الـ IP أو الموقع، عشان بيانات السيرفر ما تخرجش بره.',
   usage: '.server',
   examples: ['.server'],
-  async run({ sock, reply, fromSelf }) {
-    if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
+  async run(ctx) {
+    const { sock, reply } = ctx;
+    if (!requireDeveloper(ctx, reply)) return;
 
     const cpus = os.cpus() || [];
     const model = cpus[0] && cpus[0].model ? String(cpus[0].model).trim() : 'مش معروف';
