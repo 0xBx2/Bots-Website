@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .ربط — بيقول للمستخدم يربط رقمه من الموقع ويديله اللينك.
  *
@@ -8,7 +10,7 @@
  * دومين حقيقي بيرجع للعنوان الحالي بتاع المنصة.
  */
 
-const LIVE_SITE = 'https://haydraxbot.duckdns.org';
+const LIVE_SITE = config.site.url;
 
 /** أصل الموقع: BASE_URL لو دومين حقيقي، وإلا العنوان الحالي */
 function siteUrl() {

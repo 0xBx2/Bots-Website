@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .videosticker — فيديو قصير → استيكر متحرك (أول ٣ ثواني، ٥١٢×٥١٢).
  * التحويل بـ ffmpeg على السيرفر، مفيش أي خدمة خارجية.
@@ -32,7 +34,7 @@ module.exports = {
       reply('مش قادر أنزّل الفيديو ده، جرّب تبعته تاني.');
       return;
     }
-    const res = await videoToSticker(buffer, { pack: 'Haydra', author: '0xBx2' });
+    const res = await videoToSticker(buffer, { pack: config.sticker.pack, author: config.sticker.author });
     if (!res.ok) {
       reply(res.error);
       return;

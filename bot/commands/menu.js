@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 const fs = require('fs');
 const path = require('path');
 const prefs = require('../lib/prefs');
@@ -122,7 +124,7 @@ const ABOUT = {
   wame: 'WhatsApp link',
 };
 
-const FOOTER = 'Dev By Haydra';
+const FOOTER = config.brand.footer;
 const WIDTH = 26; // عرض سطور الفواصل
 const NAME_COL = 14; // عمود أسماء الأوامر، عشان الأوصاف تطلع كلها على نفس الخط
 
@@ -213,7 +215,7 @@ function findSection(groups, wanted) {
 
 /** كابشن الصورة: الأقسام وأرقامها بس — بنفس خط القايمة القديم (بلوك ``` ) */
 function sectionsText(groups, prefix, total) {
-  const lines = ['  HAYDRA \u00b7 COMMAND MENU', '', `  Prefix    ${prefix}`, `  Commands  ${total}`, ''];
+  const lines = [`  ${config.brand.upper} \u00b7 COMMAND MENU`, '', `  Prefix    ${prefix}`, `  Commands  ${total}`, ''];
   groups.forEach(([category, list], i) => {
     const name = String(CATEGORIES[category] || category).toUpperCase();
     lines.push(`  ${`${i + 1}. ${name}`.padEnd(18)}(${list.length})`);
@@ -226,7 +228,7 @@ function sectionsText(groups, prefix, total) {
 /** رسالة قسم واحد بنفس شكل القايمة القديم بالظبط */
 function sectionText(section, { off, prefix, edge }) {
   const title = String(CATEGORIES[section.category] || section.category).toUpperCase();
-  const head = `  HAYDRA \u00b7 ${title}`;
+  const head = `  ${config.brand.upper} \u00b7 ${title}`;
   const lines = [
     `\u250c${edge}\u2510`,
     `\u2502${head}${' '.repeat(Math.max(0, WIDTH - head.length))}\u2502`,

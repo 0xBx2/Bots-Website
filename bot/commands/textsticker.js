@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .text — بيكتب نص فوق الصورة ويحوّلها استيكر.
  * الخط بيجي من fonts السيرفر (بيئة STICKER_FONT لو عايز تحدد خط معيّن).
@@ -36,7 +38,7 @@ module.exports = {
       reply('مش قادر أنزّل الصورة دي، جرّب تبعتها تاني.');
       return;
     }
-    const res = await imageToSticker(buffer, { pack: 'Haydra', author: '0xBx2', text });
+    const res = await imageToSticker(buffer, { pack: config.sticker.pack, author: config.sticker.author, text });
     if (!res.ok) {
       reply(res.error);
       return;

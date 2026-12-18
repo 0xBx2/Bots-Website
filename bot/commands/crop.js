@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .crop — بيقص الصورة أو الاستيكر من النص لمربع ٥١٢×٥١٢ (بدل الخلفية الشفافة).
  */
@@ -28,7 +30,7 @@ module.exports = {
       reply('مش قادر أنزّل الصورة دي، جرّب تبعتها تاني.');
       return;
     }
-    const res = await imageToSticker(buffer, { pack: 'Haydra', author: '0xBx2', fit: 'cover' });
+    const res = await imageToSticker(buffer, { pack: config.sticker.pack, author: config.sticker.author, fit: 'cover' });
     if (!res.ok) {
       reply(res.error);
       return;

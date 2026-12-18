@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .blur — استيكر من صورة مبكسلة (مشوّشة). الشدة اختيارية من ١ لـ ٣٠.
  */
@@ -30,7 +32,7 @@ module.exports = {
       reply('مش قادر أنزّل الصورة دي، جرّب تبعتها تاني.');
       return;
     }
-    const res = await imageToSticker(buffer, { pack: 'Haydra', author: '0xBx2', blur: sigma });
+    const res = await imageToSticker(buffer, { pack: config.sticker.pack, author: config.sticker.author, blur: sigma });
     if (!res.ok) {
       reply(res.error);
       return;

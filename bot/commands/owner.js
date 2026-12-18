@@ -3,17 +3,17 @@
 const fs = require('fs');
 const { getOwnerVideo } = require('../lib/ownerVideo');
 const forward = require('../lib/forward');
+const config = require('../config');
 
 // ═══ بيانات المطوّر ═══
-// رقم الواتساب بيتقرا من BOT_OWNER في .env، فتقدر تغيّره من غير ما تلمس الكود.
-// لينك القناة: الكود اللي تحت هو اللي في آخر اللينك — غيّره لو غيّرت قناتك.
-// فيديو الكارت: حط لينكه في OWNER_VIDEO_URL في .env — لو مش موجود أو مش شغال،
+// البيانات دي في bot/config.js: الرقم (أو BOT_OWNER في .env)، القناة، ولينك الفيديو
+// (أو OWNER_VIDEO_URL في .env). لو الفيديو مش موجود أو مش شغال،
 // الكارت بيتبعت لوحده من غير أي رسالة خطأ.
 // الأمر بيبعت رسالة واحدة: الفيديو وكابسنه الكارت. لو مفيش فيديو، الكارت لوحده.
-const GITHUB = '0xBx2';
-const CHANNEL = '0029Vb9pzeUJP20z0qtxvU1a';
+const GITHUB = config.developer.github;
+const CHANNEL = config.developer.channelJid;
 
-const FOOTER = 'Dev By Haydra';
+const FOOTER = config.brand.footer;
 const CAPTION_LIMIT = 1024; // حد واتساب للكابشن
 const WIDTH = 26; // نفس عرض فواصل المنيو
 const LABEL_COL = 10; // عمود الأسماء، عشان اللينكات تطلع كلها على نفس الخط
@@ -45,9 +45,9 @@ module.exports = {
 
 /** الكارت كامل — هو نفسه اللي بيتبعت، وهو نفسه اللي بيتحط كابشن على الفيديو */
 function card() {
-  const owner = process.env.BOT_OWNER || '201203682703';
+  const owner = process.env.BOT_OWNER || config.developer.whatsapp;
   const edge = '─'.repeat(WIDTH);
-  const title = '  HAYDRA · DEVELOPER';
+  const title = `  ${config.brand.upper} · DEVELOPER`;
 
   const lines = [
     `┌${edge}┐`,
@@ -72,7 +72,7 @@ function card() {
  * بيرجّع true لو الفيديو اتبعت فعلًا، وfalse لو لأ (ساعتها الأمر بيبعت الكارت لوحده).
  */
 async function sendVideo({ sock, msg, caption }) {
-  const url = String(process.env.OWNER_VIDEO_URL || '').trim();
+  const url = String(process.env.OWNER_VIDEO_URL || config.developer.videoUrl || '').trim();
   const jid = msg && msg.key ? msg.key.remoteJid : '';
   const text = String(caption || '');
   // الكابشن في واتساب ١٠٢٤ حرف بالكتير — أطول من كده الفيديو مش هيتقبل

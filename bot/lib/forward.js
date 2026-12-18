@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const config = require('../config');
 
 /**
  * سياق «مُعاد توجيهه من القناة» على ردود البوت.
@@ -30,7 +31,7 @@ const CHANNELS = [
   { jid: '120363413103088558@newsletter', name: '' },
 ];
 
-const FALLBACK_NAME = 'Haydra';
+const FALLBACK_NAME = config.brand.latin;
 const NAME_TTL = 6 * 60 * 60 * 1000; // الاسم الصح بيتخزن ٦ ساعات
 const RETRY_TTL = 5 * 60 * 1000; // لو مفيش قناة اتقرأت، بنحاول تاني بعد ٥ دقايق
 

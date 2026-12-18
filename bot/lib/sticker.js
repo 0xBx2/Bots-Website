@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * تحويل الصور لاستيكرات واتساب والعكس — كله على السيرفر، مفيش أي API خارجي.
  *
@@ -136,7 +138,7 @@ function vp8xChunk(width, height) {
  * "الباكدج | المؤلف" → { pack, author }، وأي جزء ناقص بياخد الافتراضي.
  * نفس الشكل اللي .sticker بياخده، عشان أوامر الاستيكر كلها تتكلم بنفس اللغة.
  */
-function splitPack(text, { pack = 'Haydra', author = '0xBx2' } = {}) {
+function splitPack(text, { pack = config.sticker.pack, author = config.sticker.author } = {}) {
   const raw = String(text || '').trim();
   if (!raw) return { pack, author };
   const [first, ...rest] = raw.split('|');
@@ -169,8 +171,8 @@ function packExif(pack, author, extra) {
   const json = Buffer.from(
     JSON.stringify({
       'sticker-pack-id': 'com.haydra.bot',
-      'sticker-pack-name': String(pack || 'Haydra'),
-      'sticker-pack-publisher': String(author || '0xBx2'),
+      'sticker-pack-name': String(pack || config.sticker.pack),
+      'sticker-pack-publisher': String(author || config.sticker.author),
       emojis: (extra && extra.emojis) || ['🙂'],
       // استيكرات الصوت: واتساب بيقرا منها بصمة الصوت
       ...(extra || {}),

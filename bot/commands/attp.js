@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /** .attp — نص → استيكر (الصورة بتترسم بالخط العربي اللي جوه الريبو) */
 
 const { renderText } = require('../lib/textimage');
@@ -25,7 +27,7 @@ module.exports = {
       reply(card.error);
       return;
     }
-    const sticker = await imageToSticker(card.buffer, { pack: 'Haydra', author: '0xBx2' });
+    const sticker = await imageToSticker(card.buffer, { pack: config.sticker.pack, author: config.sticker.author });
     if (!sticker.ok) {
       reply(sticker.error);
       return;

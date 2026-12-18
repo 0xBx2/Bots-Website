@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 /**
  * .play — بتحمّل الأغنية (صوت) وتبعت البوستر بتاعها مع الاسم والفنان.
  *
@@ -483,7 +485,7 @@ function dateOf(value) {
 // الفريم قصير عشان ما يلفّش على شاشات الموبايل الضيقة، والخط الفاصل بنفس عرضه
 const CARD_HEADER = '╭──〔 🎵 NOW PLAYING 〕──╮';
 const CARD_RULE = '─'.repeat(24);
-const CARD_CREDIT = 'Dev By Haydra';
+const CARD_CREDIT = config.brand.footer;
 const TITLE_MAX = 52; // أقصى طول لسطر الاسم (مع اللافتة يفضل تحت ٦٤)
 const CHANNEL_MAX = 40; // أقصى طول لاسم الفنان/القناة
 

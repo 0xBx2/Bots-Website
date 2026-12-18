@@ -1,5 +1,7 @@
 'use strict';
 
+const config = require('../config');
+
 module.exports = {
   name: 'info',
   aliases: ['معلومات'],
@@ -10,7 +12,7 @@ module.exports = {
   examples: ['.info'],
   async run({ reply }) {
     reply(
-      ['*Haydra x Bot*', '', 'المنصه : ```https://haydraxbot.duckdns.org/```', 'المكتبة: haydraxbaileys'].join('\n')
+      [`*${config.brand.latin} x Bot*`, '', `المنصه : \`\`\`${config.site.url}/\`\`\``, 'المكتبة: haydraxbaileys'].join('\n')
     );
   },
 };

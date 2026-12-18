@@ -1,9 +1,11 @@
 'use strict';
 
+const config = require('../config');
+
 const { quotedInfo, mediaOf, downloadQuoted, imageToSticker } = require('../lib/sticker');
 
-const DEFAULT_PACK = 'Haydra';
-const DEFAULT_AUTHOR = '0xBx2';
+const DEFAULT_PACK = config.sticker.pack;
+const DEFAULT_AUTHOR = config.sticker.author;
 
 /** "الباكدج | المؤلف" → { pack, author }، وأي جزء ناقص بياخد الافتراضي */
 function splitPack(text) {
