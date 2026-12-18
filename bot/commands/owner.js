@@ -16,12 +16,6 @@ const CHANNEL = config.developer.channelJid;
 const FOOTER = config.brand.footer;
 const CAPTION_LIMIT = 1024; // حد واتساب للكابشن
 const WIDTH = 26; // نفس عرض فواصل المنيو
-const LABEL_COL = 10; // عمود الأسماء، عشان اللينكات تطلع كلها على نفس الخط
-
-/** سطر: اسم على الشمال ولينك على اليمين */
-function row(label, value) {
-  return `  ${String(label).padEnd(LABEL_COL)}${value}`.trimEnd();
-}
 
 module.exports = {
   name: 'owner',
@@ -55,9 +49,13 @@ function card() {
     `└${edge}┘`,
     '',
     
-    row('Channel', 'https://whatsapp.com/channel/'),
-    row('', CHANNEL),
-    row('WhatsApp', `https://wa.me/${owner}`),
+    // كل اسم في سطر لوحده، واللينك في السطر اللي بعده بعرض الشات كله —
+    // عشان اللينك الطويل ما يتلخبطش مع الاسم اللي بعده ولا يتقطع بعمود
+    'Channel',
+    `https://whatsapp.com/channel/${CHANNEL}`,
+    '',
+    'WhatsApp',
+    `https://wa.me/${owner}`,
     '',
     edge,
     `  ${FOOTER}`,
