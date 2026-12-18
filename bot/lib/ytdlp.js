@@ -323,17 +323,38 @@ async function downloadVideo(url) {
   ];
   const res = await run(bin, args, DOWNLOAD_TIMEOUT);
 
+  // ملفات yt-dlp المؤقتة (.part / .ytdl) مش نتيجة: لو العملية اتقتلت (مهلة) أو
+  // وقفت في النص، الملف الناقص بيفضل على الديسك. قبل كده كان بيتقرا ويتحسب
+  // فيديو، وextname بيرجّع «part»، فيتبعت للمستخدم كمستند اسمه «اسم الفيديو.part».
+  const isPartial = (name) => /\.(part|ytdl)$/i.test(name);
+  const dropPartials = () => {
+    try {
+      for (const name of fs.readdirSync(os.tmpdir())) {
+        if (name.startsWith(path.basename(tmp) + '.') && isPartial(name)) {
+          try {
+            fs.unlinkSync(path.join(os.tmpdir(), name));
+          } catch {
+            /* اتمسح خلاص */
+          }
+        }
+      }
+    } catch {
+      /* مش مشكلة */
+    }
+  };
+
   let file = '';
   try {
     file = fs
       .readdirSync(os.tmpdir())
-      .filter((name) => name.startsWith(path.basename(tmp) + '.'))
+      .filter((name) => name.startsWith(path.basename(tmp) + '.') && !isPartial(name))
       .map((name) => path.join(os.tmpdir(), name))
       .sort()[0] || '';
   } catch {
     file = '';
   }
   if (!file) {
+    dropPartials();
     if (res.code !== 0) {
       console.error(`  [video] التنزيل فشل code=${res.code} stderr=${String(res.stderr || '').replace(/\s+/g, ' ').slice(-300)}`);
       if (BLOCKED_RE.test(String(res.stderr || ''))) return { ok: false, error: 'يوتيوب حاجب السيرفر دلوقتي. جرّب كمان شوية.' };
