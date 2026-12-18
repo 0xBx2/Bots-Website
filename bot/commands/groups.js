@@ -19,15 +19,13 @@ module.exports = {
   name: 'groups',
   aliases: ['جروبات', 'الجروبات'],
   category: 'معلومات',
-  description: 'كل الجروبات اللي البوت فيها (لصاحب الرقم بس)',
+  description: 'كل الجروبات اللي رقمك مربوط بيها',
   detail:
     'بيقراها من واتساب نفسه: اسم الجروب ورقمه وعدد أعضائه. أول ٣٠ جروب بس عشان الرسالة تفضل مقروءة، ' +
     'وبيقولك فيه كام كمان لو العدد أكبر.',
   usage: '.groups',
   examples: ['.groups'],
-  async run({ sock, reply, fromSelf }) {
-    if (!fromSelf) return reply('الأمر ده لصاحب الرقم بس.');
-
+  async run({ sock, reply }) {
     let all;
     try {
       all = await sock.groupFetchAllParticipating();
