@@ -43,26 +43,29 @@ function card() {
   const edge = '─'.repeat(WIDTH);
   const title = `  ${config.brand.upper} · DEVELOPER`;
 
-  const lines = [
+  // الإطار في بلوك كود عشان يفضل بخط ثابت ومستوي.
+  // اللينكات بره البلوك: واتساب مش بيعمل لينكات جوّه بلوك الكود خالص،
+  // وسطر لوحده بالنص العادي بيتحوّل لينك قابل للضغط وواتساب بيلفّه بنفسه.
+  const head = [
+    '```',
     `┌${edge}┐`,
     `│${title}${' '.repeat(Math.max(0, WIDTH - title.length))}│`,
     `└${edge}┘`,
+    '```',
+  ];
+
+  const links = [
     '',
-    
-    // كل اسم في سطر لوحده، واللينك في السطر اللي بعده بعرض الشات كله —
-    // عشان اللينك الطويل ما يتلخبطش مع الاسم اللي بعده ولا يتقطع بعمود
     'Channel',
     `https://whatsapp.com/channel/${CHANNEL}`,
     '',
     'WhatsApp',
     `https://wa.me/${owner}`,
-    '',
-    edge,
-    `  ${FOOTER}`,
   ];
 
-  // ``` بتخلّي واتساب يعرضه بخط ثابت، فالأعمدة تفضل مستوية
-  return ['```', ...lines, '```'].join('\n');
+  const foot = ['', '```', edge, `  ${FOOTER}`, '```'];
+
+  return [...head, ...links, ...foot].join('\n');
 }
 
 /**
