@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-18T03:34:17.783Z",
+  "generatedAt": "2026-12-19T02:05:15.584Z",
   "source": "bot/commands",
   "files": [
     "add.js",
@@ -449,12 +449,11 @@
         "status"
       ],
       "description": "يشوف حالات واتساب لوحده (لصاحب الرقم بس)",
-      "detail": "لما تكون مفتوحة، أي حالة جديدة توصل للرقم بتتشاف تلقائيًا، ولو الرياكشن مفتوح بيتحط رياكشن عليها. الإعداد بيتحفظ في data/autostatus.json وبيفضل بعد أي restart، والافتراضي مقفول. فيه تهدئة بين كل حالة والتانية عشان ما نضربش واتساب بطلبات كتير.",
-      "usage": ".autostatus [on|off|react on|react off]",
+      "detail": "لما تكون مفتوحة، أي حالة جديدة توصل للرقم بتتشاف تلقائيًا. مفيش رياكشن على الحالات. الإعداد بيتحفظ في data/autostatus.json وبيفضل بعد أي restart، والافتراضي مقفول. فيه تهدئة بين كل حالة والتانية عشان ما نضربش واتساب بطلبات كتير.",
+      "usage": ".autostatus [on|off]",
       "examples": [
         ".autostatus",
         ".autostatus on",
-        ".autostatus react on",
         ".autostatus off"
       ],
       "category": "المطوّر"
