@@ -6,10 +6,12 @@
  * الميزة اختيارية ومقفولة من الأول، وصاحب الرقم بس هو اللي بيشغّلها.
  * الإعداد بيتحفظ في data/autostatus.json، وميديا الحالات اللي بتتحفظ في data/status/.
  *
- * فيه تهدئة (throttle) بين كل مشاهدة والتانية وبين كل رياكشن والتاني، وسقف
- * لعدد الملفات وحجم المجلد عشان الديسك ما يتملاش. كل اللي بنستخدمه من مكتبة
- * واتساب نفسها: readMessages للمشاهدة، وsendMessage برياكشن لـ status@broadcast
- * — مفيش أي API خارجي.
+ * فيه تهدئة (throttle) بين كل مشاهدة والتانية، وسقف لعدد الملفات وحجم المجلد
+ * عشان الديسك ما يتملاش. كل اللي بنستخدمه من مكتبة واتساب نفسها: readMessages
+ * للمشاهدة — مفيش أي API خارجي.
+ *
+ * مفيش رياكشن على الحالات خالص: الميزة دي اتشالت بقرار صاحب البوت، والإعداد
+ * بتاعها اتشال من الملف فمينفعش تترجع تتفتح من الأمر.
  */
 
 const fs = require('fs');
@@ -34,12 +36,6 @@ const MAX_DIR_BYTES = Number(process.env.STATUS_MAX_DIR_MB || 200) * 1024 * 1024
 // تهدئة: أقرب مسافة بين كل عملية والتانية، وأقصى عدد في الساعة
 const VIEW_GAP_MS = Number(process.env.STATUS_VIEW_GAP_MS || 4000);
 const VIEW_PER_HOUR = Number(process.env.STATUS_VIEW_PER_HOUR || 240);
-const REACT_GAP_MS = Number(process.env.STATUS_REACT_GAP_MS || 6000);
-const REACT_PER_HOUR = Number(process.env.STATUS_REACT_PER_HOUR || 30);
-
-// قلب الحالة (لاڤ): إيموجي واحد ثابت بدل الاختيار العشوائي
-const STATUS_LIKE = '❤️';
-const REACTIONS = [STATUS_LIKE];
 
 // أنواع الميديا اللي بنحفظها (نفس اللي واتساب بيسمح بيه في الحالة)
 const KINDS = {
@@ -48,7 +44,7 @@ const KINDS = {
   audioMessage: 'audio',
 };
 
-const DEFAULTS = { enabled: false, reactOn: false, saveOn: false };
+const DEFAULTS = { enabled: false, saveOn: false };
 
 /** الإعداد الحالي — أي حاجة مش موجودة بترجع للافتراضي المقفول */
 function config() {
@@ -60,7 +56,6 @@ function config() {
   }
   return {
     enabled: saved.enabled === true,
-    reactOn: saved.reactOn === true,
     saveOn: saved.saveOn === true,
   };
 }
@@ -68,9 +63,9 @@ function config() {
 /** بيغيّر الإعداد ويكتبه على الديسك (ملف مؤقت وبعدها rename) */
 function update(patch) {
   const next = { ...config(), ...(patch || {}) };
+  // reactOn مش بنكتبه: لو كان متحفظ في الملف القديم بيتشال مع أول كتابة
   const clean = {
     enabled: next.enabled === true,
-    reactOn: next.reactOn === true,
     saveOn: next.saveOn === true,
     at: new Date().toISOString(),
   };
@@ -82,7 +77,7 @@ function update(patch) {
 }
 
 // سجل بسيط لآخر العمليات — في الذاكرة، وبيتصفّر مع كل restart
-const log = { view: [], react: [] };
+const log = { view: [] };
 
 /** التهدئة: مسافة كافية بين العمليات وعدد محدود في الساعة */
 function allow(bucket, gapMs, perHour) {
@@ -219,67 +214,16 @@ async function sendToOwner({ sock, msg, media, buffer, note }) {
 }
 
 /**
- * رياكشن على الحالة — نفس مسار المكتبة اللي بيبعت لـ status@broadcast.
- *
- * القائمة فيها صاحب الحالة بس (بصيغة واحدة، وبنفضّل رقمه PN) وأجهزة صاحب
- * الرقم. لو الحالة واصلة بـ LID بنحاول نجيب الـ PN بتاعه من المكتبة نفسها،
- * لأن عنوان LID مش مضمون إن السيرفر يقبله في statusJidList.
- */
-async function posterJid(sock, key) {
-  const raw = String((key && (key.participant || key.participantAlt)) || '');
-  if (!raw) return '';
-  try {
-    const map = sock && sock.signalRepository && sock.signalRepository.lidMapping;
-    if (raw.endsWith('@lid') && map && typeof map.getPNForLID === 'function') {
-      const pn = await map.getPNForLID(raw);
-      if (pn) return pn;
-    }
-  } catch {
-    /* مش مشكلة: بنكمل بالصيغة اللي عندنا */
-  }
-  return raw;
-}
-
-/** رياكشن على الحالة — نفس مسار المكتبة اللي بيبعت لـ status@broadcast */
-async function react(sock, key, text) {
-  const poster = await posterJid(sock, key);
-  const target = {
-    remoteJid: 'status@broadcast',
-    id: key.id,
-    participant: poster || undefined,
-    fromMe: false,
-  };
-  const jids = [];
-  if (poster) jids.push(poster);
-  for (const own of accountJids(sock)) if (!jids.includes(own)) jids.push(own);
-  await sock.sendMessage(
-    'status@broadcast',
-    { react: { text, key: target } },
-    { statusJidList: jids }
-  );
-}
-
-/**
  * تقرير لصاحب الرقم في شات نفسه بعد ما الحالة تتشوف فعلاً.
  * بالاسم بس — مفيش أي رقم أو معرّف في الرسالة.
- * (اللايك هنا معناه إن الرياكشن اتبعت من البوت، مش تأكيد إن واتساب عرضها بشكل معين.)
  */
-async function reportToOwner({ sock, msg, like, note }) {
+async function reportToOwner({ sock, msg, note }) {
   const log = typeof note === 'function' ? note : () => {};
   if (msg && msg.key && msg.key.fromMe) return false; // حالاته هو — مش محتاج تقرير
   const jid = ownerJid(sock);
   if (!jid || typeof (sock && sock.sendMessage) !== 'function') return false;
   const name = String((msg && msg.pushName) || '').trim() || 'حد';
-  // اللي إحنا متأكدين منه إن الطلب اتبعت للمكتبة، مش إن واتساب عرضته عنده
-  const likeLine =
-    like === 'sent'
-      ? 'اتبعت من البوت — مش مؤكد إنها ظهرت عند صاحب الحالة'
-      : like === 'off'
-        ? 'مقفول ⛔ (مش مفعّل)'
-        : like === 'throttled'
-          ? 'متبعتش — التهدئة'
-          : 'فشل ⚠️';
-  const text = ['👀 شفت حالة', `من: ${name}`, `الرياكشن: ${likeLine}`].join('\n');
+  const text = ['👀 شفت حالة', `من: ${name}`].join('\n');
   try {
     await sock.sendMessage(jid, { text });
     return true;
@@ -309,7 +253,7 @@ async function handle({ sock, msg, download, onLog }) {
     return { viewed: false };
   }
 
-  const out = { viewed: false, reacted: false, saved: '', sentToOwner: false, reported: false };
+  const out = { viewed: false, saved: '', sentToOwner: false, reported: false };
 
   // بنشوف الحالة (read receipt) — لو التهدئة مش سامحة نسيبها
   if (!allow('view', VIEW_GAP_MS, VIEW_PER_HOUR)) {
@@ -322,18 +266,6 @@ async function handle({ sock, msg, download, onLog }) {
   } catch (err) {
     note(`الحالات: مش قادر أشوف الحالة (${err.message})`);
     return out;
-  }
-
-  // رياكشن — لوحده عشان لو فشل ما يمنعش الحفظ
-  let reactTried = false;
-  if (cfg.reactOn && !key.fromMe && allow('react', REACT_GAP_MS, REACT_PER_HOUR)) {
-    reactTried = true;
-    try {
-      await react(sock, key, STATUS_LIKE);
-      out.reacted = true;
-    } catch (err) {
-      note(`الحالات: الرياكشن فشل (${err.message})`);
-    }
   }
 
   // حفظ الميديا
@@ -365,9 +297,8 @@ async function handle({ sock, msg, download, onLog }) {
     }
   }
 
-  // تقرير في شات صاحب الرقم: الحالة اتشافت فعلاً، والرياكشن اتبعت ولا لأ
-  const like = cfg.reactOn ? (out.reacted ? 'sent' : reactTried ? 'failed' : 'throttled') : 'off';
-  out.reported = await reportToOwner({ sock, msg, like, note });
+  // تقرير في شات صاحب الرقم: الحالة اتشافت فعلاً
+  out.reported = await reportToOwner({ sock, msg, note });
 
   return out;
 }
@@ -375,7 +306,6 @@ async function handle({ sock, msg, download, onLog }) {
 /** بيتصفّر سجل التهدئة — للاختبارات */
 function resetThrottle() {
   log.view = [];
-  log.react = [];
 }
 
 module.exports = {
@@ -386,10 +316,6 @@ module.exports = {
   MAX_DIR_BYTES,
   VIEW_GAP_MS,
   VIEW_PER_HOUR,
-  REACT_GAP_MS,
-  REACT_PER_HOUR,
-  REACTIONS,
-  STATUS_LIKE,
   KINDS,
   DEFAULTS,
   config,
