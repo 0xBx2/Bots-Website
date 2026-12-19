@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-19T02:05:15.584Z",
+  "generatedAt": "2026-12-19T02:08:27.644Z",
   "source": "bot/commands",
   "files": [
     "add.js",
@@ -16,6 +16,7 @@
     "ban.js",
     "block.js",
     "blur.js",
+    "botmute.js",
     "clear.js",
     "close.js",
     "couple.js",
@@ -79,6 +80,7 @@
     "trivia.js",
     "truth.js",
     "unblock.js",
+    "unmute.js",
     "video.js",
     "videosticker.js",
     "viewonce.js",
@@ -88,7 +90,7 @@
     "warn.js",
     "wasted.js"
   ],
-  "count": 85,
+  "count": 87,
   "commands": [
     {
       "file": "afk.js",
@@ -196,6 +198,21 @@
       "category": "أساسي"
     },
     {
+      "file": "mute.js",
+      "name": "mute",
+      "aliases": [
+        "كتم_الشخص",
+        "muteperson"
+      ],
+      "description": "يكتم شخص من استخدام البوت",
+      "detail": "رد على رسالة أي حد واكتب .mute — الشخص ده البوت هيتجاهله خالص (مفيش أي رد). لو صاحب البوت (المطوّر) هو اللي كاتبه، الكتم بيبقى على كل الأرقام المربوطة في المنصة؛ وأي حد تاني بيكتم على جلسته هو بس. عكس الأمر .unmute، والكتم بيفضل بعد أي restart.",
+      "usage": ".mute (رد على رسالة الشخص)",
+      "examples": [
+        ".mute"
+      ],
+      "category": "أساسي"
+    },
+    {
       "file": "ping.js",
       "name": "ping",
       "aliases": [
@@ -264,6 +281,21 @@
       "usage": ".unblock @رقم",
       "examples": [
         ".unblock @201111111111"
+      ],
+      "category": "أساسي"
+    },
+    {
+      "file": "unmute.js",
+      "name": "unmute",
+      "aliases": [
+        "فك_الكتم",
+        "unmuteperson"
+      ],
+      "description": "يرجّع شخص كان مكسوم",
+      "detail": "رد على رسالة الشخص المكسوم واكتب .unmute. المطوّر بيفك الكتم من على كل الأرقام، وأي حد تاني بيفكه على جلسته هو بس. مفيش رد على أي شخص مكسوم لحد ما يتفك.",
+      "usage": ".unmute (رد على رسالة الشخص)",
+      "examples": [
+        ".unmute"
       ],
       "category": "أساسي"
     },
@@ -625,6 +657,22 @@
       "category": "أدوات"
     },
     {
+      "file": "botmute.js",
+      "name": "botmute",
+      "aliases": [
+        "كتم",
+        "botmute"
+      ],
+      "description": "يخلي البوت ساكت في الجروب",
+      "detail": "لما يتفتح، البوت مش بيرد على أي أمر في الجروب ده — أوامرك انت بس اللي بتشتغل.",
+      "usage": ".botmute on / .botmute off",
+      "examples": [
+        ".botmute on",
+        ".botmute off"
+      ],
+      "category": "إدارة الجروبات"
+    },
+    {
       "file": "clear.js",
       "name": "clear",
       "aliases": [
@@ -853,21 +901,6 @@
         ".me"
       ],
       "category": "أدوات"
-    },
-    {
-      "file": "mute.js",
-      "name": "mute",
-      "aliases": [
-        "كتم"
-      ],
-      "description": "يخلي البوت ساكت في الجروب",
-      "detail": "لما يتفتح، البوت مش بيرد على أي أمر في الجروب ده — أوامرك انت بس اللي بتشتغل.",
-      "usage": ".mute on / .mute off",
-      "examples": [
-        ".mute on",
-        ".mute off"
-      ],
-      "category": "إدارة الجروبات"
     },
     {
       "file": "open.js",

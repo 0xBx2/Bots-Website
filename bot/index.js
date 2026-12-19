@@ -32,6 +32,9 @@ const prefs = require('./lib/prefs');
 const topmembers = require('./lib/topmembers');
 const soundSticker = require('./lib/soundsticker');
 const heavy = require('./lib/heavy');
+const mute = require('./lib/mute');
+const { senderJids, userOf, accountJids } = require('./lib/group');
+const { isDeveloper } = require('./lib/owner-guard');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -126,6 +129,7 @@ function cleanupDeletedSession(id) {
     // كاش البوت بيتفضّى كمان، وإلا أي كتابة بعد كده بترجّع بيانات الجلسة للملفات
     prefs.forget(id);
     usage.forget(id);
+    mute.forget(id);
     soundSticker.forgetSession(id);
     console.log('  مسحنا ملفات جلسة اتشالت من المنصة:', id, removed.join(', '));
   } catch (err) {
@@ -723,6 +727,26 @@ async function start() {
           if (msg.key.fromMe) {
             // أوامر صاحب الرقم مقبولة من أي شات (جروبات كمان)، بس من حسابه هو بس
             if (!fromSelf) continue;
+          }
+
+          // شخص مكسوم: البوت بيتجاهله خالص — مفيش رد ولا حراس ولا أوامر.
+          // بنسأل على كل أشكال المرسل (الرقم والـLID) عشان الكتم ما يتلفش حواليه.
+          // المطوّر مستثنى عشان المنصة ما تقفلش على نفسها لو رقمه اتكتم بالغلط.
+          const mutedForms = new Set(senderJids(msg).map((form) => userOf(form)).filter(Boolean));
+          if (fromSelf) {
+            // رسالة من حساب الجلسة نفسه: المرسل هو صاحب الرقم مش الشات
+            for (const own of accountJids(sock)) {
+              const num = userOf(own);
+              if (num) mutedForms.add(num);
+            }
+          } else if (!jid.endsWith('@g.us')) {
+            // في الخاص مفيش participant: اللي بيبعت هو الشات نفسه
+            const num = userOf(jid);
+            if (num) mutedForms.add(num);
+          }
+          if (mutedForms.size && mute.isMuted(session.id, [...mutedForms]) && !isDeveloper({ sock, session, fromSelf })) {
+            seen.add(seenKey(session.id, jid, msg.key.id));
+            continue;
           }
 
           // حراس الجروبات كلهم من هنا: منع اللينكات، جهات الاتصال، منع الحذف،

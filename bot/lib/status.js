@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { accountJids } = require('./group');
+const { accountJids, bareJid } = require('./group');
 
 /** مجلد data اللي فيه قاعدة البيانات — بيفضل بعد أي رفع جديد للملفات. */
 function dataDir() {
@@ -161,17 +161,106 @@ function ownerJid(sock) {
   return forms.find((jid) => jid.endsWith('@s.whatsapp.net')) || forms[0] || '';
 }
 
-/** اللي نشر الحالة */
+/** الأغلفة اللي ممكن الحالة تيجي جواها */
+const WRAPPERS = [
+  'ephemeralMessage',
+  'viewOnceMessage',
+  'viewOnceMessageV2',
+  'viewOnceMessageV2Extension',
+  'documentWithCaptionMessage',
+];
+
+/** الرسالة من غير أي غلاف */
+function unwrap(message) {
+  let node = message || {};
+  for (let i = 0; i < 3; i += 1) {
+    let inner = null;
+    for (const key of WRAPPERS) {
+      if (node[key] && node[key].message) {
+        inner = node[key].message;
+        break;
+      }
+    }
+    if (!inner) break;
+    node = inner;
+  }
+  return node;
+}
+
+/**
+ * دي حالة فعلية ولا ستانزا تانية على status@broadcast؟
+ *
+ * واتساب بيبعت على نفس العنوان حاجات مش حالات: رياكشن على حالة، حالة اتمسحت
+ * (protocolMessage)، تصويت، إلخ. قبل كده كلهم كانوا بيتحسبوا «شفت حالة» وبيوصل
+ * فيهم تقرير باسم اللي عمل الرياكشن. الحالة بقت بس اللي فيها ميديا أو نص.
+ */
+function isStatusPost(message) {
+  const node = unwrap(message);
+  if (!node || typeof node !== 'object') return false;
+  if (Object.keys(KINDS).some((key) => node[key])) return true;
+  const text = node.conversation || (node.extendedTextMessage && node.extendedTextMessage.text);
+  return !!String(text || '').trim();
+}
+
+/** اللي نشر الحالة: الرقم لو موجود، وبعده البديل، وبعده الـLID */
 function posterJid(msg) {
   const key = (msg && msg.key) || {};
-  return String(key.participant || key.participantAlt || (msg && msg.participant) || '');
+  return String(
+    key.participantAlt || key.remoteJidAlt || key.participant || (msg && msg.participant) || ''
+  );
+}
+
+/** الـLID → رقم حقيقي عن طريق خرايط المكتبة (لو موجودة) */
+async function toNumber(sock, jid) {
+  const raw = String(jid || '');
+  if (!raw) return '';
+  if (raw.endsWith('@s.whatsapp.net')) return raw.split('@')[0];
+  if (!raw.endsWith('@lid')) return '';
+  try {
+    const map = sock && sock.signalRepository && sock.signalRepository.lidMapping;
+    if (map && typeof map.getPNForLID === 'function') {
+      const pn = await map.getPNForLID(raw);
+      const clean = bareJid(pn);
+      if (clean && clean.endsWith('@s.whatsapp.net')) return clean.split('@')[0];
+    }
+  } catch {
+    /* مش مشكلة: بنكمل */
+  }
+  return '';
+}
+
+/**
+ * الاسم اللي بيتعرض لصاحب الرقم: اسم اللي نشر الحالة، وبعده رقمه، وبعده «حد».
+ * ممنوع نطبع jid خام — الـLID ١٥ رقم وبيبان كأنه رقم تليفون وهو مش رقم حد.
+ */
+async function whoOf(sock, msg) {
+  const push = String((msg && msg.pushName) || '').trim();
+  if (push) return push;
+  return (await toNumber(sock, posterJid(msg))) || 'حد';
+}
+
+/**
+ * الحالة دي من حساب الجلسة نفسه؟
+ *
+ * المكتبة بتحط fromMe للحالات من الرقم بس (isMe(participant))، فحالة صاحب
+ * الرقم لما تيجي بالـLID بتوصل fromMe=false. عشان كده بنقارن كل أشكال
+ * الحالة (الرقم والبديل والـLID) بكل أشكال حساب الجلسة من الاعتماد.
+ */
+function isOwnStatus(sock, msg) {
+  if (!msg || !msg.key) return false;
+  if (msg.key.fromMe) return true;
+  const mine = new Set(accountJids(sock).map((jid) => bareJid(jid)).filter(Boolean));
+  if (!mine.size) return false;
+  for (const value of [msg.key.participant, msg.key.participantAlt, msg.key.remoteJidAlt]) {
+    const jid = bareJid(value);
+    if (jid && mine.has(jid)) return true;
+  }
+  return false;
 }
 
 /** «من مين · الساعة كام» — الوقت اللي اتنشرت فيه الحالة */
-function captionOf(msg) {
-  const name = String((msg && msg.pushName) || '').trim();
-  const jid = posterJid(msg);
-  const who = name || (jid ? jid.split('@')[0] : 'حد');
+async function captionOf(sock, msg) {
+  const who = await whoOf(sock, msg);
   const ts = Number(msg && msg.messageTimestamp) || Math.floor(Date.now() / 1000);
   const d = new Date(ts * 1000);
   const at = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -184,13 +273,13 @@ function captionOf(msg) {
  */
 async function sendToOwner({ sock, msg, media, buffer, note }) {
   const log = typeof note === 'function' ? note : () => {};
-  if (msg && msg.key && msg.key.fromMe) return false; // حالاته هو — مش محتاج نسخة
+  if (isOwnStatus(sock, msg)) return false; // حالاته هو — مش محتاج نسخة
   const jid = ownerJid(sock);
   if (!jid || typeof (sock && sock.sendMessage) !== 'function') {
     log('الحالات: مش عارف أبعت نسخة لصاحب الرقم (الرقم مش معروف)');
     return false;
   }
-  const caption = captionOf(msg);
+  const caption = await captionOf(sock, msg);
   const mimetype = (media && media.node && media.node.mimetype) || undefined;
   try {
     if (media.kind === 'image') {
@@ -219,10 +308,10 @@ async function sendToOwner({ sock, msg, media, buffer, note }) {
  */
 async function reportToOwner({ sock, msg, note }) {
   const log = typeof note === 'function' ? note : () => {};
-  if (msg && msg.key && msg.key.fromMe) return false; // حالاته هو — مش محتاج تقرير
+  if (isOwnStatus(sock, msg)) return false; // حالاته هو — مش محتاج تقرير
   const jid = ownerJid(sock);
   if (!jid || typeof (sock && sock.sendMessage) !== 'function') return false;
-  const name = String((msg && msg.pushName) || '').trim() || 'حد';
+  const name = await whoOf(sock, msg);
   const text = ['👀 شفت حالة', `من: ${name}`].join('\n');
   try {
     await sock.sendMessage(jid, { text });
@@ -245,8 +334,14 @@ async function handle({ sock, msg, download, onLog }) {
   const key = msg.key;
 
   // تشخيص من غير أي رقم: وصلت حالة أصلاً، ونوع ميدياها إيه
-  const incoming = mediaOf(msg.message);
+  const incoming = mediaOf(unwrap(msg.message));
   note(`الحالات: وصلت حالة (${incoming ? incoming.kind : 'نص'})`);
+
+  // مش كل حاجة على status@broadcast حالة: رياكشن أو حالة اتمسحت مش حالة
+  if (!isStatusPost(msg.message)) {
+    note('الحالات: ستانزا على عنوان الحالات مش حالة (رياكشن/مسح/غيرها) — اتخطّت');
+    return { viewed: false };
+  }
 
   if (!cfg.enabled) {
     note('الحالات: المشاهدة مقفولة — الحالة اتخطّت');
@@ -270,7 +365,7 @@ async function handle({ sock, msg, download, onLog }) {
 
   // حفظ الميديا
   if (cfg.saveOn) {
-    const media = mediaOf(msg.message);
+    const media = mediaOf(unwrap(msg.message));
     if (media && typeof download === 'function') {
       const declared = Number(media.node.fileLength || 0);
       if (declared && declared > MAX_FILE_BYTES) {
@@ -325,6 +420,10 @@ module.exports = {
   sendToOwner,
   reportToOwner,
   captionOf,
+  whoOf,
+  posterJid,
+  isStatusPost,
+  isOwnStatus,
   ownerJid,
   pruneFolder,
   mediaOf,
