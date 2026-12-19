@@ -33,7 +33,7 @@ const MAX_DIR_BYTES = Number(process.env.STATUS_MAX_DIR_MB || 200) * 1024 * 1024
 
 // تهدئة: أقرب مسافة بين كل عملية والتانية، وأقصى عدد في الساعة
 const VIEW_GAP_MS = Number(process.env.STATUS_VIEW_GAP_MS || 4000);
-const VIEW_PER_HOUR = Number(process.env.STATUS_VIEW_PER_HOUR || 60);
+const VIEW_PER_HOUR = Number(process.env.STATUS_VIEW_PER_HOUR || 240);
 const REACT_GAP_MS = Number(process.env.STATUS_REACT_GAP_MS || 6000);
 const REACT_PER_HOUR = Number(process.env.STATUS_REACT_PER_HOUR || 30);
 
