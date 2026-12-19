@@ -34,7 +34,7 @@ const soundSticker = require('./lib/soundsticker');
 const heavy = require('./lib/heavy');
 const mute = require('./lib/mute');
 const { senderJids, userOf, accountJids } = require('./lib/group');
-const { isDeveloper } = require('./lib/owner-guard');
+const { isDeveloperNumber } = require('./lib/owner-guard');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
 const startedAt = Date.now();
@@ -744,7 +744,7 @@ async function start() {
             const num = userOf(jid);
             if (num) mutedForms.add(num);
           }
-          if (mutedForms.size && mute.isMuted(session.id, [...mutedForms]) && !isDeveloper({ sock, session, fromSelf })) {
+          if (mutedForms.size && mute.isMuted(session.id, [...mutedForms]) && !isDeveloperNumber({ sock, session, fromSelf })) {
             seen.add(seenKey(session.id, jid, msg.key.id));
             continue;
           }

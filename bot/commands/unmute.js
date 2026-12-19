@@ -6,7 +6,7 @@
  */
 
 const { targetOf, memberTag, accountJids, bareJid } = require('../lib/group');
-const { isDeveloper } = require('../lib/owner-guard');
+const { isDeveloperNumber } = require('../lib/owner-guard');
 const mute = require('../lib/mute');
 
 const USAGE = 'رد على رسالة الشخص واكتب .unmute، أو اعمله منشن: .unmute @رقم';
@@ -40,7 +40,7 @@ module.exports = {
     const forms = await mute.formsFor(sock, jid);
     const tag = await memberTag(sock, [], jid, msg && msg.pushName);
 
-    if (isDeveloper(ctx)) {
+    if (isDeveloperNumber(ctx)) {
       const removed = mute.unmuteGlobal(forms);
       reply(
         removed

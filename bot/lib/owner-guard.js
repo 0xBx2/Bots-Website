@@ -66,19 +66,30 @@ function isAdminSession(session) {
 }
 
 /**
- * الرسالة دي من حساب المطوّر نفسه؟
- * ولازم كمان تبقى جاية من حساب الجلسة (fromSelf) — عشان عضو عادي في جروب
- * على جلسة المطوّر ما يقدرش يشغّل الأوامر دي.
+ * رقم المطوّر بس — من غير مسار الأدمن.
+ *
+ * الأوامر اللي بتفتح نطاق على كل الأرقام المربوطة (زي الكتم العام) بتستخدم دي،
+ * عشان عميل متسجل أدمن على الموقع ما ياخدش صلاحية على كل الأرقام بمجرد إنه أدمن.
+ * وبرضه لازم الرسالة تيجي من حساب الجلسة نفسه (fromSelf) — عشان عضو عادي في
+ * جروب على جلسة المطوّر ما يشغّلش الأمر.
  */
-function isDeveloper(ctx) {
+function isDeveloperNumber(ctx) {
   if (!ctx || !ctx.fromSelf) return false;
   const wanted = developerNumbers();
-  if (wanted.size) {
-    for (const num of sessionNumbers(ctx)) {
-      if (wanted.has(num)) return true;
-    }
+  if (!wanted.size) return false;
+  for (const num of sessionNumbers(ctx)) {
+    if (wanted.has(num)) return true;
   }
-  return isAdminSession(ctx.session);
+  return false;
+}
+
+/**
+ * الرسالة دي من حساب المطوّر؟
+ * رقمه الأول، وبعده مسار الأدمن (حساب اليوزر اللي مالك الجلسة).
+ */
+function isDeveloper(ctx) {
+  if (isDeveloperNumber(ctx)) return true;
+  return isAdminSession(ctx && ctx.session);
 }
 
 /**
@@ -106,4 +117,11 @@ function requireOwner(ctx, reply) {
   return false;
 }
 
-module.exports = { isOwner, requireOwner, isDeveloper, requireDeveloper, developerNumbers };
+module.exports = {
+  isOwner,
+  requireOwner,
+  isDeveloper,
+  isDeveloperNumber,
+  requireDeveloper,
+  developerNumbers,
+};

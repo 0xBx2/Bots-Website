@@ -12,7 +12,7 @@
  */
 
 const { targetOf, memberTag, accountJids, bareJid } = require('../lib/group');
-const { isDeveloper } = require('../lib/owner-guard');
+const { isDeveloperNumber } = require('../lib/owner-guard');
 const mute = require('../lib/mute');
 
 /** بيتأكد إن الهدف شخص حقيقي ومش البوت نفسه، وبيرجّع الـjid أو '' */
@@ -52,7 +52,7 @@ module.exports = {
     }
     const tag = await memberTag(sock, [], jid, msg && msg.pushName);
 
-    if (isDeveloper(ctx)) {
+    if (isDeveloperNumber(ctx)) {
       const added = mute.muteGlobal(forms);
       reply(
         added
