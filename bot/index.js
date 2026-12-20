@@ -521,6 +521,8 @@ async function start() {
       sock: null,
       state: 'connecting',
       cancelled: false,
+      // إمتى بدأ التجهيز — الحارس بيقيس عليه الجلسات العالقة
+      connectingSince: Date.now(),
       label: session.label,
       phone: session.phone,
       // ids الرسايل اللي البوت نفسه بعتها — عشان ما يردّش على ردّه
@@ -1037,6 +1039,27 @@ async function start() {
       status.markConnected(id, phone);
     }
   }, 30 * 1000).unref?.();
+
+  // حارس السوكيت الصامت: جلسة فضلت في «بتتصل» أطول من ٣ دقايق من غير open ولا
+  // close عمرها ما هترجع لوحدها (sync بتتخطى أي جلسة في active). بنلغيها بنفس
+  // المسار المحمي، فدورة sync الجاية تفتحها من جديد.
+  const STUCK_CHECK_MS = 60 * 1000;
+  const STUCK_CONNECTING_MS = 3 * 60 * 1000;
+  setInterval(() => {
+    if (syncing) return; // sync شغالة دلوقتي: مش بنلمس active في نفس الوقت
+    const now = Date.now();
+    for (const [id, entry] of active) {
+      if (!entry || entry.cancelled || entry.state !== 'connecting') continue;
+      const since = Number(entry.connectingSince) || 0;
+      if (!since || now - since < STUCK_CONNECTING_MS) continue;
+      // مسار محمي: بنلغي الـentry اللي شفناه بس، ومش بنلمس أي حاجة أحدث منه
+      if (active.get(id) !== entry) continue;
+      console.log(
+        `  ⏱ ${entry.label || id} عالقة في الاتصال من ${Math.round((now - since) / 1000)} ثانية — بنلغيها عشان إعادة المحاولة تفتحها`
+      );
+      cancelEntry(id, entry, 'عالقة في الاتصال — الحارس بيعيد المحاولة');
+    }
+  }, STUCK_CHECK_MS).unref?.();
 
   const count = getDb().prepare("SELECT COUNT(*) AS n FROM wa_sessions WHERE status = 'linked'").get().n;
   if (!count) console.log('  مفيش أرقام مربوطة دلوقتي — البوت هيستنى أي رقم جديد من الموقع.');
