@@ -39,6 +39,8 @@ const { isDeveloperNumber } = require('./lib/owner-guard');
 const PREFIX = process.env.BOT_PREFIX || '.';
 // سقف زمني لأي انتظار شبكة في مسار الاتصال: انتظار مفتوح = جلسة (ومعاها sync) تقف للأبد
 const VERSION_TIMEOUT_MS = 15 * 1000;
+// ده سقف تجهيز الاتصال بس: من أول connect لحد ما السوكيت يتعمل والمستمعين يتسجلوا.
+// connect() بترجع قبل ما واتساب يقول «مفتوح»، فالسقف ده مش سقف على الاتصال نفسه.
 const CONNECT_TIMEOUT_MS = 90 * 1000;
 
 /** بيرفض بعد ms لو الـpromise ما خلصش — من غير ما نلمس المكتبة */
@@ -440,20 +442,26 @@ async function start() {
   let syncing = false;
 
   /**
-   * connect() بسقف زمني. لو علّقت، بنلغي مكانها في active عشان محاولة تانية
-   * تقدر تبدأ — وإلا الجلسة تفضل عالقة في active ومحدش بيعيد اتصالها.
+   * connect() بسقف على **التجهيز** (سوكيت + مستمعين)، مش على الاتصال نفسه.
+   * لو التجهيز علّق، بنلغي مكان المحاولة دي في active عشان محاولة تانية تقدر
+   * تبدأ — وإلا الجلسة تفضل عالقة في active ومحدش بيعيد اتصالها.
+   *
+   * الإلغاء مقصور على الـentry اللي المحاولة دي عملته: محاولة قديمة فشلت بعد
+   * ما واحدة أحدث خدت المكان ممنوع تمسح الجديدة.
    */
   async function connectBounded(session) {
+    const promise = connect(session);
+    // connect() بتعمل active.set قبل أول await، فالـentry هنا هو بتاعنا
+    const mine = active.get(session.id) || null;
     try {
       return await withTimeout(
-        connect(session),
+        promise,
         CONNECT_TIMEOUT_MS,
-        `الاتصال أخد وقت أطول من ${Math.round(CONNECT_TIMEOUT_MS / 1000)} ثانية`
+        `تجهيز الاتصال أخد وقت أطول من ${Math.round(CONNECT_TIMEOUT_MS / 1000)} ثانية`
       );
     } catch (err) {
-      const entry = active.get(session.id);
-      if (entry && entry.state === 'connecting') {
-        cancelEntry(session.id, entry, 'الاتصال علّق — بنسيب المكان لمحاولة تانية');
+      if (mine && active.get(session.id) === mine && mine.state === 'connecting') {
+        cancelEntry(session.id, mine, 'تجهيز الاتصال علّق — بنسيب المكان لمحاولة تانية');
       }
       throw err;
     }
