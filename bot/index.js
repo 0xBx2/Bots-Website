@@ -37,6 +37,21 @@ const { senderJids, userOf, accountJids } = require('./lib/group');
 const { isDeveloperNumber } = require('./lib/owner-guard');
 
 const PREFIX = process.env.BOT_PREFIX || '.';
+// سقف زمني لأي انتظار شبكة في مسار الاتصال: انتظار مفتوح = جلسة (ومعاها sync) تقف للأبد
+const VERSION_TIMEOUT_MS = 15 * 1000;
+const CONNECT_TIMEOUT_MS = 90 * 1000;
+
+/** بيرفض بعد ms لو الـpromise ما خلصش — من غير ما نلمس المكتبة */
+function withTimeout(promise, ms, message) {
+  let timer = null;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+    timer.unref?.();
+  });
+  return Promise.race([promise, limit]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
 const startedAt = Date.now();
 // إشعارات مؤقتة (منع الخاص والغياب) عشان ما نزعجش نفس الشخص كل رسالة
 const pmNotified = new Map();
@@ -382,7 +397,11 @@ async function start() {
   async function latestVersion() {
     if (waVersion && Date.now() - waVersionAt < 6 * 60 * 60 * 1000) return waVersion;
     try {
-      const res = await fetchLatestBaileysVersion();
+      const res = await withTimeout(
+        fetchLatestBaileysVersion(),
+        VERSION_TIMEOUT_MS,
+        'جلب إصدار واتساب أخد وقت أطول من الحد'
+      );
       if (res && Array.isArray(res.version) && res.version.length === 3) {
         waVersion = res.version;
         waVersionAt = Date.now();
@@ -392,7 +411,9 @@ async function start() {
       throw new Error('رد غير متوقع من fetchLatestBaileysVersion');
     } catch (err) {
       if (!waVersion) waVersion = FALLBACK_VERSION;
-      waVersionAt = 0;
+      // بنسجّل وقت النسخة الاحتياطية كمان: قبل كده كان بيتحط صفر، فكل محاولة
+      // اتصال كانت بتعيد الجلب وتقدر تعلّق من الأول
+      waVersionAt = Date.now();
       console.warn(`  مش قادر أجيب آخر إصدار واتساب — هستخدم ${waVersion.join('.')}:`, err.message);
       return waVersion;
     }
@@ -418,13 +439,33 @@ async function start() {
   const failures = new Map();
   let syncing = false;
 
+  /**
+   * connect() بسقف زمني. لو علّقت، بنلغي مكانها في active عشان محاولة تانية
+   * تقدر تبدأ — وإلا الجلسة تفضل عالقة في active ومحدش بيعيد اتصالها.
+   */
+  async function connectBounded(session) {
+    try {
+      return await withTimeout(
+        connect(session),
+        CONNECT_TIMEOUT_MS,
+        `الاتصال أخد وقت أطول من ${Math.round(CONNECT_TIMEOUT_MS / 1000)} ثانية`
+      );
+    } catch (err) {
+      const entry = active.get(session.id);
+      if (entry && entry.state === 'connecting') {
+        cancelEntry(session.id, entry, 'الاتصال علّق — بنسيب المكان لمحاولة تانية');
+      }
+      throw err;
+    }
+  }
+
   function scheduleReconnect(session, attempt) {
     if (retries.has(session.id)) return;
     // 2، 4، 8، 16، 32، وبعدها 60 ثانية كحد أقصى
     const delay = Math.min(60000, 2000 * 2 ** Math.max(0, attempt - 1));
     const timer = setTimeout(() => {
       retries.delete(session.id);
-      connect(session).catch((err) => console.error('  فشل إعادة تشغيل جلسة:', err.message));
+      connectBounded(session).catch((err) => console.error('  فشل إعادة تشغيل جلسة:', err.message));
     }, delay);
     timer.unref?.();
     retries.set(session.id, { timer, attempt });
@@ -578,7 +619,9 @@ async function start() {
           }
           entry.state = 'disconnected';
           active.delete(session.id);
-          console.log(`  × ${session.label} انقطع${loggedOut ? ' (الجهاز اتفصل من الموبايل)' : ''}`);
+          console.log(
+            `  × ${session.label} انقطع${code ? ` (كود ${code})` : ''}${loggedOut ? ' — الجهاز اتفصل من الموبايل' : ''}`
+          );
           status.markDisconnected(session.id, loggedOut ? 'الجهاز اتفصل من الموبايل' : 'الاتصال اتقفل');
           if (loggedOut) {
             // الجهاز اتفصل من الموبايل: بنعلّم الجلسة في قاعدة البيانات كمان،
@@ -946,7 +989,7 @@ async function start() {
       for (const session of linked) {
         // اللي بيتصل أو مستني إعادة محاولة مش بنلمسه
         if (active.has(session.id) || retries.has(session.id)) continue;
-        await connect(session).catch((err) => console.error('  فشل تشغيل جلسة:', err.message));
+        await connectBounded(session).catch((err) => console.error('  فشل تشغيل جلسة:', err.message));
       }
 
       for (const [id, waiting] of retries) {
